@@ -1,0 +1,460 @@
+//! Audio engine: owns the output device and the current player on its own
+//! thread, so the UI never blocks on the disk or the sound card.
+
+use std::path::PathBuf;
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use crossbeam_channel::{Receiver, Sender};
+use rodio::{MixerDeviceSink, Player};
+
+use crate::audio::device;
+use crate::audio::queue::{Queue, Repeat};
+use crate::audio::source;
+
+const STATE_INTERVAL: Duration = Duration::from_millis(100);
+
+#[derive(Debug, Clone)]
+pub enum Command {
+    SetQueue { tracks: Vec<PathBuf>, start: usize },
+    Play,
+    Pause,
+    Toggle,
+    Stop,
+    Next,
+    Previous,
+    Seek(Duration),
+    SetVolume(f32),
+    SetMuted(bool),
+    SetShuffle(bool),
+    SetRepeat(Repeat),
+    SwitchDevice(String),
+    Shutdown,
+}
+
+#[derive(Debug, Clone)]
+pub struct PlaybackState {
+    pub playing: bool,
+    pub position: Duration,
+    pub duration: Option<Duration>,
+    pub volume: f32,
+    pub muted: bool,
+    pub index: Option<usize>,
+    pub queue_len: usize,
+    pub shuffle: bool,
+    pub repeat: Repeat,
+    pub device: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub enum Event {
+    State(PlaybackState),
+    TrackChanged {
+        path: PathBuf,
+        duration: Option<Duration>,
+    },
+    Error(String),
+}
+
+pub struct Engine {
+    commands: Sender<Command>,
+    events: Receiver<Event>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl Engine {
+    pub fn spawn() -> Self {
+        let (commands, command_receiver) = crossbeam_channel::unbounded();
+        let (event_sender, events) = crossbeam_channel::unbounded();
+
+        let handle = thread::Builder::new()
+            .name(String::from("opsm-audio"))
+            .spawn(move || run(command_receiver, event_sender))
+            .expect("failed to spawn audio thread");
+
+        Self {
+            commands,
+            events,
+            handle: Some(handle),
+        }
+    }
+
+    pub fn send(&self, command: Command) {
+        let _ = self.commands.send(command);
+    }
+
+    pub fn events(&self) -> &Receiver<Event> {
+        &self.events
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        let _ = self.commands.send(Command::Shutdown);
+
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+fn run(commands: Receiver<Command>, events: Sender<Event>) {
+    let mut audio = Audio::new(events);
+
+    loop {
+        crossbeam_channel::select! {
+            recv(commands) -> message => match message {
+                Ok(command) => {
+                    if !audio.handle(command) {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            },
+            default(Duration::from_millis(50)) => audio.tick(),
+        }
+    }
+}
+
+struct Audio {
+    sink: Option<MixerDeviceSink>,
+    player: Option<Player>,
+    queue: Queue,
+    volume: f32,
+    muted: bool,
+    device: Option<String>,
+    playing: bool,
+    duration: Option<Duration>,
+    last_emit: Instant,
+    events: Sender<Event>,
+}
+
+impl Audio {
+    fn new(events: Sender<Event>) -> Self {
+        Self {
+            sink: None,
+            player: None,
+            queue: Queue::new(),
+            volume: 0.7,
+            muted: false,
+            device: None,
+            playing: false,
+            duration: None,
+            last_emit: Instant::now(),
+            events,
+        }
+    }
+
+    fn handle(&mut self, command: Command) -> bool {
+        match command {
+            Command::SetQueue { tracks, start } => {
+                self.queue.set_tracks(tracks, start);
+                self.start_current(Duration::ZERO, true);
+            }
+            Command::Play => match &self.player {
+                Some(player) => {
+                    player.play();
+                    self.playing = true;
+                    self.emit_state();
+                }
+                None => {
+                    self.start_current(Duration::ZERO, true);
+                }
+            },
+            Command::Pause => {
+                if let Some(player) = &self.player {
+                    player.pause();
+                }
+
+                self.playing = false;
+                self.emit_state();
+            }
+            Command::Toggle => {
+                if self.playing {
+                    if let Some(player) = &self.player {
+                        player.pause();
+                    }
+
+                    self.playing = false;
+                } else if self.player.is_some() {
+                    if let Some(player) = &self.player {
+                        player.play();
+                    }
+
+                    self.playing = true;
+                } else {
+                    self.start_current(Duration::ZERO, true);
+                }
+
+                self.emit_state();
+            }
+            Command::Stop => {
+                self.player = None;
+                self.playing = false;
+                self.duration = None;
+                self.emit_state();
+            }
+            Command::Next => {
+                let play = self.playback_after_selection();
+
+                if self.queue.next(false).is_some() {
+                    self.start_current(Duration::ZERO, play);
+                } else {
+                    self.player = None;
+                    self.playing = false;
+                    self.duration = None;
+                    self.emit_state();
+                }
+            }
+            Command::Previous => {
+                let play = self.playback_after_selection();
+
+                if self.queue.previous().is_some() {
+                    self.start_current(Duration::ZERO, play);
+                }
+            }
+            Command::Seek(position) => {
+                if let Some(player) = &self.player {
+                    match player.try_seek(position) {
+                        Ok(()) => self.emit_state(),
+                        Err(error) => self.error(format!("seek failed: {error}")),
+                    }
+                }
+            }
+            Command::SetVolume(volume) => {
+                self.volume = volume.clamp(0.0, 1.0);
+                self.apply_volume();
+                self.emit_state();
+            }
+            Command::SetMuted(muted) => {
+                self.muted = muted;
+                self.apply_volume();
+                self.emit_state();
+            }
+            Command::SetShuffle(shuffle) => {
+                self.queue.set_shuffle(shuffle);
+                self.emit_state();
+            }
+            Command::SetRepeat(repeat) => {
+                self.queue.set_repeat(repeat);
+                self.emit_state();
+            }
+            Command::SwitchDevice(name) => {
+                self.switch_device(&name);
+            }
+            Command::Shutdown => return false,
+        }
+
+        true
+    }
+
+    fn tick(&mut self) {
+        if self.playing {
+            let Some(player) = &self.player else {
+                self.playing = false;
+                return;
+            };
+
+            if player.empty() {
+                if self.queue.next(true).is_some() {
+                    self.start_current(Duration::ZERO, true);
+                } else {
+                    self.player = None;
+                    self.playing = false;
+                    self.duration = None;
+                    self.emit_state();
+                }
+
+                return;
+            }
+        }
+
+        if self.playing && self.last_emit.elapsed() >= STATE_INTERVAL {
+            self.emit_state();
+        }
+    }
+
+    /// Selection keeps the paused state; with no track loaded it starts playing.
+    fn playback_after_selection(&self) -> bool {
+        if self.player.is_some() {
+            self.playing
+        } else {
+            true
+        }
+    }
+
+    fn start_current(&mut self, position: Duration, play: bool) -> bool {
+        if !self.ensure_sink() {
+            return false;
+        }
+
+        let mut attempts = 0;
+
+        loop {
+            attempts += 1;
+
+            let Some(path) = self.queue.current_path().map(PathBuf::from) else {
+                self.player = None;
+                self.playing = false;
+                self.emit_state();
+                return false;
+            };
+
+            match source::open(&path) {
+                Ok(decoded) => {
+                    let duration = decoded.total_duration();
+                    let Some(sink) = &self.sink else {
+                        return false;
+                    };
+
+                    let player = Player::connect_new(sink.mixer());
+                    player.set_volume(self.effective_volume());
+                    player.append(decoded);
+
+                    if position > Duration::ZERO {
+                        let _ = player.try_seek(position);
+                    }
+
+                    if !play {
+                        player.pause();
+                    }
+
+                    self.player = Some(player);
+                    self.playing = play;
+                    self.duration = duration;
+                    self.last_emit = Instant::now();
+
+                    let _ = self.events.send(Event::TrackChanged { path, duration });
+                    self.emit_state();
+
+                    return true;
+                }
+                Err(error) => {
+                    self.error(format!("{}: {error}", path.display()));
+
+                    if attempts > self.queue.len() || self.queue.next(false).is_none() {
+                        self.player = None;
+                        self.playing = false;
+                        self.duration = None;
+                        self.emit_state();
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+
+    fn ensure_sink(&mut self) -> bool {
+        if self.sink.is_some() {
+            return true;
+        }
+
+        match device::open_default() {
+            Ok(sink) => {
+                self.sink = Some(sink);
+                self.device = device::default_name();
+                true
+            }
+            Err(error) => {
+                self.error(error);
+                false
+            }
+        }
+    }
+
+    fn switch_device(&mut self, name: &str) {
+        let has_track = self.player.is_some() && self.queue.current_path().is_some();
+        let position = self
+            .player
+            .as_ref()
+            .map(Player::get_pos)
+            .unwrap_or_default();
+        let was_playing = self.playing;
+
+        let device = match device::find(name) {
+            Ok(device) => device,
+            Err(error) => {
+                self.error(error);
+                return;
+            }
+        };
+
+        self.player = None;
+        self.sink = None;
+
+        let opened =
+            rodio::DeviceSinkBuilder::from_device(device).and_then(|builder| builder.open_stream());
+
+        let sink = match opened {
+            Ok(sink) => {
+                self.device = Some(name.to_owned());
+                Some(sink)
+            }
+            Err(error) => {
+                self.error(format!("device {name}: {error}"));
+
+                // Fall back to the default device and report it honestly.
+                match device::open_default() {
+                    Ok(sink) => {
+                        self.device = device::default_name();
+                        Some(sink)
+                    }
+                    Err(default_error) => {
+                        self.error(default_error);
+                        None
+                    }
+                }
+            }
+        };
+
+        self.sink = sink;
+
+        if self.sink.is_none() {
+            self.emit_state();
+            return;
+        }
+
+        if has_track {
+            self.start_current(position, was_playing);
+        } else {
+            self.emit_state();
+        }
+    }
+
+    fn apply_volume(&mut self) {
+        if let Some(player) = &self.player {
+            player.set_volume(self.effective_volume());
+        }
+    }
+
+    fn effective_volume(&self) -> f32 {
+        if self.muted { 0.0 } else { self.volume }
+    }
+
+    fn emit_state(&mut self) {
+        self.last_emit = Instant::now();
+
+        let position = self
+            .player
+            .as_ref()
+            .map(Player::get_pos)
+            .unwrap_or_default();
+
+        let _ = self.events.send(Event::State(PlaybackState {
+            playing: self.playing,
+            position,
+            duration: self.duration,
+            volume: self.volume,
+            muted: self.muted,
+            index: self.queue.current_index(),
+            queue_len: self.queue.len(),
+            shuffle: self.queue.shuffle(),
+            repeat: self.queue.repeat(),
+            device: self.device.clone(),
+        }));
+    }
+
+    fn error(&self, message: String) {
+        let _ = self.events.send(Event::Error(message));
+    }
+}

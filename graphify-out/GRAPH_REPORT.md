@@ -1,52 +1,57 @@
 # Graph Report - music-player-rust  (2026-12-03)
 
 ## Corpus Check
-- 34 files · ~42,699 words
+- 55 files · ~61,347 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 3)
 
 ## Summary
-- 814 nodes · 861 edges · 85 communities (77 shown, 8 thin omitted)
-- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 8 edges (avg confidence: 0.85)
+- 1438 nodes · 1621 edges · 130 communities (116 shown, 14 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 11 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
+
+## Graph Freshness
+- Built from commit: `232958c6`
+- Run `git rev-parse HEAD` and compare to check if the graph is stale.
+- Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - probe.rs
 - ADDED Requirements
 - ADDED Requirements
+- Requirements
+- Requirements
 - ADDED Requirements
+- Requirements
 - ADDED Requirements
-- ADDED Requirements
-- ADDED Requirements
-- ADDED Requirements
-- ADDED Requirements
+- Requirements
 - ADDED Requirements
 - decode.rs
 - ADDED Requirements
 - tray.rs
 - Источники
-- Design — архитектура OPSM
-- crossfade.rs
+- Requirements
+- Requirements
 - 1. `iced::daemon`
 - Системный слой: проверка крейтов (Windows + Linux)
-- Proposal
 - ADDED Requirements
+- Requirements
 - device.rs
 - 10. Изменения 0.13 → 0.14, важные для плеера
 - 1. `tray-icon` 0.27.0
-- Requirement: Background Customization
+- Queue
 - ADDED Requirements
-- Tasks
+- Requirements
 - Rust audio stack для локального музыкального плеера (Windows + Linux)
 - Cargo.toml
 - iced 0.14.0 — проверенный API
-- Requirement: Now Playing Card And Equalizer Placement
-- Requirement: Panel And Window Customization
-- Requirement: Player Bar And Typography
-- Requirement: Sidebar Customization
-- Requirement: Table Customization
-- Requirement: Keyboard Shortcuts
-- Requirement: Main Window Zones
+- ADDED Requirements
+- Requirements
+- ADDED Requirements
+- Requirements
+- engine.rs
+- Command
+- Design — архитектура OPSM
 - 1. `rodio` 0.23: устройство вывода, перечисление, выбор по имени, смена на ходу
 - 3. Два источника одновременно с независимой громкостью (кроссфейд)
 - 4. Свой `rodio::Source` в 0.23
@@ -56,11 +61,11 @@
 - 2. `single-instance` 0.3.3
 - 3. `notify-rust` 4.19.0
 - 4. `rusqlite` 0.43.0
-- Requirement: Borderless Window
-- Requirement: Equalizer Screen
-- Requirement: First Run And Background Scan
-- Requirement: Now Playing Screen
-- Requirement: Player Bar
+- audio_probe.rs
+- Audio
+- Design — ядро звука
+- Proposal
+- ADDED Requirements
 - 10. Biquad EQ
 - 5. `rodio::Decoder` в 0.23: форматы, фичи, seek
 - 7. `symphonia` 0.6: минимальный цикл декодирования и отличия от 0.5
@@ -74,6 +79,43 @@
 - 6. `image` 0.25.10
 - 7. Windows-специфика
 - 9. `window-vibrancy` (актуальная версия — 0.8.1, не 0.7)
+- Proposal
+- Requirements
+- Requirement: Background Customization
+- ADDED Requirements
+- Tasks
+- Tasks
+- Requirement: Background Customization
+- Requirements
+- Requirement: Now Playing Card And Equalizer Placement
+- 2. `rodio::Player` в 0.23
+- 8. ReplayGain / EBU R128
+- Requirement: Panel And Window Customization
+- opsm
+- Requirement: Player Bar And Typography
+- Производительность OPSM
+- Безопасность зависимостей (cargo audit)
+- Requirement: Sidebar Customization
+- Requirement: Table Customization
+- Requirement: Keyboard Shortcuts
+- Requirement: Main Window Zones
+- Requirement: Now Playing Card And Equalizer Placement
+- Requirement: Panel And Window Customization
+- Requirement: Player Bar And Typography
+- Requirement: Sidebar Customization
+- Requirement: Table Customization
+- Requirement: Keyboard Shortcuts
+- Requirement: Main Window Zones
+- Requirement: Borderless Window
+- Requirement: Equalizer Screen
+- Requirement: First Run And Background Scan
+- Requirement: Now Playing Screen
+- Requirement: Player Bar
+- Requirement: Borderless Window
+- Requirement: Equalizer Screen
+- Requirement: First Run And Background Scan
+- Requirement: Now Playing Screen
+- Requirement: Player Bar
 - Requirement: Default Theme
 - Requirement: Shipped Themes
 - Requirement: Theme Error Handling
@@ -83,38 +125,50 @@
 - Requirement: Settings And Localization
 - Requirement: Track Table
 - Requirement: Window Geometry And Responsive Layout
-- 2. `rodio::Player` в 0.23
-- 8. ReplayGain / EBU R128
-- README.md
-- opsm
-- app.rs
-- Производительность OPSM
-- Безопасность зависимостей (cargo audit)
+- Requirement: Default Theme
+- Requirement: Shipped Themes
+- Requirement: Theme Error Handling
+- Requirement: Theme File Model
+- Requirement: Theme Reload
+- Requirement: Library View
+- Requirement: Settings And Localization
+- Requirement: Track Table
+- Requirement: Window Geometry And Responsive Layout
+- 2026-12-03-bootstrap-requirements/README.md
+- audio-core/README.md
 
 ## God Nodes (most connected - your core abstractions)
-1. `OpusSource` - 15 edges
-2. `Rust audio stack для локального музыкального плеера (Windows + Linux)` - 15 edges
-3. `Источники` - 14 edges
-4. `Системный слой: проверка крейтов (Windows + Linux)` - 14 edges
-5. `iced 0.14.0 — проверенный API` - 14 edges
-6. `ADDED Requirements` - 13 edges
-7. `ADDED Requirements` - 13 edges
-8. `ADDED Requirements` - 13 edges
-9. `Design — архитектура OPSM` - 12 edges
-10. `ADDED Requirements` - 12 edges
+1. `Command` - 20 edges
+2. `Queue` - 20 edges
+3. `OpusSource` - 17 edges
+4. `Audio` - 17 edges
+5. `Rust audio stack для локального музыкального плеера (Windows + Linux)` - 15 edges
+6. `Источники` - 14 edges
+7. `Системный слой: проверка крейтов (Windows + Linux)` - 14 edges
+8. `iced 0.14.0 — проверенный API` - 14 edges
+9. `ADDED Requirements` - 13 edges
+10. `Requirements` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `Command` --references--> `Repeat`  [EXTRACTED]
+  src/audio/engine.rs → src/audio/queue.rs
+- `PlaybackState` --references--> `Repeat`  [EXTRACTED]
+  src/audio/engine.rs → src/audio/queue.rs
+- `print_event()` --references--> `Event`  [EXTRACTED]
+  src/bin/audio_probe.rs → src/audio/engine.rs
+- `Audio` --references--> `Queue`  [EXTRACTED]
+  src/audio/engine.rs → src/audio/queue.rs
 - `Probe` --references--> `Tray`  [EXTRACTED]
   src/bin/probe.rs → src/system/tray.rs
 
 ## Import Cycles
 - None detected.
 
-## Communities (85 total, 8 thin omitted)
+## Communities (130 total, 14 thin omitted)
 
 ### Community 0 - "probe.rs"
-Cohesion: 0.09
-Nodes (16): boot(), check_crossfade(), check_devices(), check_opus(), main(), Message, Closed, Opened (+8 more)
+Cohesion: 0.07
+Nodes (24): App, boot(), Message, Closed, Opened, subscription(), update(), view() (+16 more)
 
 ### Community 1 - "ADDED Requirements"
 Cohesion: 0.04
@@ -124,57 +178,57 @@ Nodes (45): ADDED Requirements, Purpose, Requirement: Background Scanning With P
 Cohesion: 0.04
 Nodes (45): ADDED Requirements, Purpose, Requirement: Background Tasks Pause During Game Mode, Requirement: Close Button Exits the Program, Requirement: Game Mode Activation, Requirement: Game Mode Disables Interface Load, Requirement: Linux and Wayland Fallbacks, Requirement: Minimize to Tray by Default (+37 more)
 
-### Community 3 - "ADDED Requirements"
+### Community 3 - "Requirements"
+Cohesion: 0.04
+Nodes (45): music-library Specification, Purpose, Requirement: Background Scanning With Progress, Requirement: Duplicate Detection With Confirmation, Requirement: Instant Startup Without Rescan, Requirement: Library Search, Requirement: Library Views, Requirement: Manual Library Refresh (+37 more)
+
+### Community 4 - "Requirements"
+Cohesion: 0.04
+Nodes (45): Purpose, Requirement: Background Tasks Pause During Game Mode, Requirement: Close Button Exits the Program, Requirement: Game Mode Activation, Requirement: Game Mode Disables Interface Load, Requirement: Linux and Wayland Fallbacks, Requirement: Minimize to Tray by Default, Requirement: Open Files from File Manager and Drag and Drop (+37 more)
+
+### Community 5 - "ADDED Requirements"
 Cohesion: 0.05
 Nodes (41): ADDED Requirements, Purpose, Requirement: Broken File Skips Neutral, Requirement: Dislike Mark, Requirement: Dislike Modes Setting, Requirement: Equal and Zero Weights, Requirement: Skip Detection Window, Requirement: Time-Based Recovery (+33 more)
 
-### Community 4 - "ADDED Requirements"
+### Community 6 - "Requirements"
+Cohesion: 0.05
+Nodes (41): Purpose, Requirement: Broken File Skips Neutral, Requirement: Dislike Mark, Requirement: Dislike Modes Setting, Requirement: Equal and Zero Weights, Requirement: Skip Detection Window, Requirement: Time-Based Recovery, Requirement: Track Weight Storage (+33 more)
+
+### Community 7 - "ADDED Requirements"
 Cohesion: 0.05
 Nodes (37): ADDED Requirements, Purpose, Requirement: Audio decoding, Requirement: Broken file handling, Requirement: Output device selection, Requirement: Playback controls, Requirement: Playback queue, Requirement: Repeat modes (+29 more)
 
-### Community 5 - "ADDED Requirements"
+### Community 8 - "Requirements"
+Cohesion: 0.05
+Nodes (37): audio-playback Specification, Purpose, Requirement: Audio decoding, Requirement: Broken file handling, Requirement: Output device selection, Requirement: Playback controls, Requirement: Playback queue, Requirement: Repeat modes (+29 more)
+
+### Community 9 - "ADDED Requirements"
 Cohesion: 0.06
 Nodes (34): ADDED Requirements, Purpose, Requirement: Lrc Timing And Offset, Requirement: Lyrics Source Priority, Requirement: Malformed Lrc Lines, Requirement: Manual Lrc Loading, Requirement: Missing Lyrics State, Requirement: Plain Text Lyrics (+26 more)
 
-### Community 6 - "ADDED Requirements"
+### Community 10 - "decode.rs"
+Cohesion: 0.08
+Nodes (23): both_sides_limit_the_fade(), fade_duration(), gains(), gains_clamp_out_of_range_progress(), gains_never_exceed_one(), secs(), short_track_shrinks_fade(), zero_disables_crossfade() (+15 more)
+
+### Community 11 - "ADDED Requirements"
 Cohesion: 0.06
 Nodes (34): ADDED Requirements, Purpose, Requirement: Adding Tracks to Playlists, Requirement: Favorites Playlist, Requirement: Missing Tracks in Playlists, Requirement: Playlist Creation, Requirement: Playlist Deletion, Requirement: Playlist Persistence (+26 more)
 
-### Community 7 - "ADDED Requirements"
-Cohesion: 0.06
-Nodes (33): ADDED Requirements, Purpose, Requirement: Audio hot path, Requirement: Interface frame rate cap, Requirement: Lazy cover loading, Requirement: Low priority for background tasks, Requirement: Performance measurement, Requirement: Redraw only on changes (+25 more)
-
-### Community 8 - "ADDED Requirements"
-Cohesion: 0.06
-Nodes (32): ADDED Requirements, Purpose, Requirement: Built-in equalizer presets, Requirement: Crossfade, Requirement: Crossfade on short tracks, Requirement: Equalizer bypass, Requirement: ReplayGain background calculation, Requirement: ReplayGain from tags (+24 more)
-
-### Community 9 - "ADDED Requirements"
-Cohesion: 0.07
-Nodes (29): ADDED Requirements, Purpose, Requirement: Export Settings Playlists and Weights to One File, Requirement: Import Settings Playlists and Weights from One File, Requirement: Import Validates Before Applying, Requirement: Installed Version Data Location, Requirement: Portable Version Data Location, Requirement: Restore Playback State (+21 more)
-
-### Community 10 - "decode.rs"
-Cohesion: 0.11
-Nodes (4): MAX_FRAME, OPUS_CHANNELS, OPUS_RATE, OpusSource
-
-### Community 11 - "ADDED Requirements"
-Cohesion: 0.09
-Nodes (22): ADDED Requirements, Purpose, Requirement: Application Name OPSM, Requirement: Installer Requires No Internet, Requirement: Linux Package, Requirement: No Network Access at Runtime, Requirement: Optimized Release Build, Requirement: Portable Folder Build (+14 more)
-
 ### Community 12 - "tray.rs"
-Cohesion: 0.18
+Cohesion: 0.23
 Nodes (10): icon_rgba(), pump_messages(), run(), spawn(), Tray, TrayCommand, Next, PlayPause (+2 more)
 
 ### Community 13 - "Источники"
 Cohesion: 0.14
 Nodes (14): auto-launch, cpal, image, Linux / EWMH / Wayland, lofty, notify-rust, rusqlite, single-instance / IPC (+6 more)
 
-### Community 14 - "Design — архитектура OPSM"
-Cohesion: 0.15
-Nodes (12): Design — архитектура OPSM, Ключевые технические решения, Модули, Не цели, Потоки и владение, Проверенные версии и решения по зависимостям, Проверка, Ревью этапа 1 и исправления (+4 more)
+### Community 14 - "Requirements"
+Cohesion: 0.06
+Nodes (34): lyrics Specification, Purpose, Requirement: Lrc Timing And Offset, Requirement: Lyrics Source Priority, Requirement: Malformed Lrc Lines, Requirement: Manual Lrc Loading, Requirement: Missing Lyrics State, Requirement: Plain Text Lyrics (+26 more)
 
-### Community 15 - "crossfade.rs"
-Cohesion: 0.38
-Nodes (8): both_sides_limit_the_fade(), fade_duration(), gains(), gains_clamp_out_of_range_progress(), gains_never_exceed_one(), secs(), short_track_shrinks_fade(), zero_disables_crossfade()
+### Community 15 - "Requirements"
+Cohesion: 0.06
+Nodes (34): playlists-favorites Specification, Purpose, Requirement: Adding Tracks to Playlists, Requirement: Favorites Playlist, Requirement: Missing Tracks in Playlists, Requirement: Playlist Creation, Requirement: Playlist Deletion, Requirement: Playlist Persistence (+26 more)
 
 ### Community 16 - "1. `iced::daemon`"
 Cohesion: 0.25
@@ -184,17 +238,17 @@ Nodes (8): 1.1. Сигнатура `iced::daemon::daemon(...)`, 1.2. `TitleFn`, 
 Cohesion: 0.25
 Nodes (7): 10. Autostart (не требуется продуктом — только доступность), 8.1. X11 — реалистично, 8.2. Wayland — «не поддерживается», 8. Linux: детект fullscreen — X11 vs Wayland, Открытые вопросы, Сводная таблица, Системный слой: проверка крейтов (Windows + Linux)
 
-### Community 18 - "Proposal"
-Cohesion: 0.25
-Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
+### Community 18 - "ADDED Requirements"
+Cohesion: 0.06
+Nodes (33): ADDED Requirements, Purpose, Requirement: Audio hot path, Requirement: Interface frame rate cap, Requirement: Lazy cover loading, Requirement: Low priority for background tasks, Requirement: Performance measurement, Requirement: Redraw only on changes (+25 more)
 
-### Community 19 - "ADDED Requirements"
-Cohesion: 0.25
-Nodes (7): ADDED Requirements, Purpose, Requirement: Color Customization, Scenario: Переопределение отдельного цвета, Scenario: Производные цвета от акцента, Scenario: Цвета из палитры по умолчанию, Spec Delta
+### Community 19 - "Requirements"
+Cohesion: 0.06
+Nodes (33): Purpose, Requirement: Audio hot path, Requirement: Interface frame rate cap, Requirement: Lazy cover loading, Requirement: Low priority for background tasks, Requirement: Performance measurement, Requirement: Redraw only on changes, Requirement: Release build (+25 more)
 
 ### Community 20 - "device.rs"
-Cohesion: 0.38
-Nodes (3): list(), open_default(), OutputDevice
+Cohesion: 0.32
+Nodes (4): find(), list(), open_default(), OutputDevice
 
 ### Community 21 - "10. Изменения 0.13 → 0.14, важные для плеера"
 Cohesion: 0.29
@@ -204,17 +258,17 @@ Nodes (7): 10.1. `Application` / `Sandbox`, 10.2. `Task` vs `Command`, 10.3. `su
 Cohesion: 0.29
 Nodes (7): 1.1. Метаданные и фичи, 1.2. Пакеты для Linux, 1.3. Точный API, 1.4. Windows: создаёт ли tray-icon своё скрытое окно?, 1.5. Официальный пример и интеграция с winit/iced, 1.6. Пункт меню с текущим треком и его обновление, 1. `tray-icon` 0.27.0
 
-### Community 23 - "Requirement: Background Customization"
-Cohesion: 0.29
-Nodes (7): Requirement: Background Customization, Scenario: Градиент, Scenario: Заполнение и растяжение, Scenario: Изображение с затемнением, Scenario: Однотонный фон, Scenario: Размытая обложка, Scenario: Цвет под обложку
+### Community 23 - "Queue"
+Cohesion: 0.15
+Nodes (16): auto_advance_repeats_current_with_repeat_one(), next_at_end_stops_when_repeat_off(), next_at_end_wraps_when_repeat_all(), next_moves_to_following_track(), previous_at_start_wraps_only_with_repeat_all(), Queue, Repeat, All (+8 more)
 
 ### Community 24 - "ADDED Requirements"
-Cohesion: 0.29
-Nodes (6): ADDED Requirements, Purpose, Requirement: Queue Screen, Scenario: Смена порядка перетаскиванием, Scenario: Удаление трека из очереди, Spec Delta
+Cohesion: 0.06
+Nodes (32): ADDED Requirements, Purpose, Requirement: Built-in equalizer presets, Requirement: Crossfade, Requirement: Crossfade on short tracks, Requirement: Equalizer bypass, Requirement: ReplayGain background calculation, Requirement: ReplayGain from tags (+24 more)
 
-### Community 25 - "Tasks"
-Cohesion: 0.29
-Nodes (6): 1. Спецификации и архитектура, 2. Каркас проекта, 3. Пробы этапа 1, 4. Карта и проверки, Tasks, Workflow follow-up
+### Community 25 - "Requirements"
+Cohesion: 0.06
+Nodes (32): audio-processing Specification, Purpose, Requirement: Built-in equalizer presets, Requirement: Crossfade, Requirement: Crossfade on short tracks, Requirement: Equalizer bypass, Requirement: ReplayGain background calculation, Requirement: ReplayGain from tags (+24 more)
 
 ### Community 26 - "Rust audio stack для локального музыкального плеера (Windows + Linux)"
 Cohesion: 0.33
@@ -228,33 +282,33 @@ Nodes (6): Cargo.toml, Анализ, метрики, обработка, Вар�
 Cohesion: 0.33
 Nodes (5): 3.1. Как задать настройки для каждого окна в daemon, 3. `iced::window::Settings` в 0.14, 8. Tray (иконка в системном трее), iced 0.14.0 — проверенный API, Открытые вопросы
 
-### Community 29 - "Requirement: Now Playing Card And Equalizer Placement"
-Cohesion: 0.33
-Nodes (6): Requirement: Now Playing Card And Equalizer Placement, Scenario: Всплывающий эквалайзер по умолчанию, Scenario: Закреплённый эквалайзер, Scenario: Скрытие карточки, Scenario: Текст или визуализатор вместо обложки, Scenario: Форма обложки
+### Community 29 - "ADDED Requirements"
+Cohesion: 0.07
+Nodes (29): ADDED Requirements, Purpose, Requirement: Export Settings Playlists and Weights to One File, Requirement: Import Settings Playlists and Weights from One File, Requirement: Import Validates Before Applying, Requirement: Installed Version Data Location, Requirement: Portable Version Data Location, Requirement: Restore Playback State (+21 more)
 
-### Community 30 - "Requirement: Panel And Window Customization"
-Cohesion: 0.33
-Nodes (6): Requirement: Panel And Window Customization, Scenario: Панели вплотную, Scenario: Плавающие панели, Scenario: Полупрозрачность и рамка, Scenario: Прозрачность окна, Scenario: Тень панелей
+### Community 30 - "Requirements"
+Cohesion: 0.07
+Nodes (29): Purpose, Requirement: Export Settings Playlists and Weights to One File, Requirement: Import Settings Playlists and Weights from One File, Requirement: Import Validates Before Applying, Requirement: Installed Version Data Location, Requirement: Portable Version Data Location, Requirement: Restore Playback State, Requirement: Restore Window Geometry (+21 more)
 
-### Community 31 - "Requirement: Player Bar And Typography"
-Cohesion: 0.33
-Nodes (6): Requirement: Player Bar And Typography, Scenario: Вид кнопки play/pause, Scenario: Высота нижней панели, Scenario: Значки и логотип из темы, Scenario: Порядок кнопок, толщина ползунков и форма бегунка, Scenario: Шрифты интерфейса и текстов песен
+### Community 31 - "ADDED Requirements"
+Cohesion: 0.09
+Nodes (22): ADDED Requirements, Purpose, Requirement: Application Name OPSM, Requirement: Installer Requires No Internet, Requirement: Linux Package, Requirement: No Network Access at Runtime, Requirement: Optimized Release Build, Requirement: Portable Folder Build (+14 more)
 
-### Community 32 - "Requirement: Sidebar Customization"
-Cohesion: 0.33
-Nodes (6): Requirement: Sidebar Customization, Scenario: Логотип, картинка и счётчик, Scenario: Панель справа, Scenario: Порядок пунктов, Scenario: Режим только значков, Scenario: Скрытие пункта
+### Community 32 - "Requirements"
+Cohesion: 0.09
+Nodes (22): distribution Specification, Purpose, Requirement: Application Name OPSM, Requirement: Installer Requires No Internet, Requirement: Linux Package, Requirement: No Network Access at Runtime, Requirement: Optimized Release Build, Requirement: Portable Folder Build (+14 more)
 
-### Community 33 - "Requirement: Table Customization"
-Cohesion: 0.33
-Nodes (6): Requirement: Table Customization, Scenario: Отключение превью и чередование строк, Scenario: Плотность таблицы, Scenario: Порядок колонок, Scenario: Стиль играющего трека, Scenario: Ширина колонки
+### Community 33 - "engine.rs"
+Cohesion: 0.24
+Nodes (7): Engine, Event, Error, State, TrackChanged, PlaybackState, run()
 
-### Community 34 - "Requirement: Keyboard Shortcuts"
-Cohesion: 0.33
-Nodes (6): Requirement: Keyboard Shortcuts, Scenario: Mute, Scenario: Отключение горячих клавиш, Scenario: Переключение треков, Scenario: Пробел, Scenario: Стрелки перемотки и громкости
+### Community 34 - "Command"
+Cohesion: 0.13
+Nodes (15): Command, Next, Pause, Play, Previous, Seek, SetMuted, SetQueue (+7 more)
 
-### Community 35 - "Requirement: Main Window Zones"
-Cohesion: 0.33
-Nodes (6): Requirement: Main Window Zones, Scenario: Выделение активного пункта, Scenario: Подсказка поля поиска, Scenario: Состав боковой панели, Scenario: Стартовый раздел, Scenario: Счётчик треков
+### Community 35 - "Design — архитектура OPSM"
+Cohesion: 0.15
+Nodes (12): Design — архитектура OPSM, Ключевые технические решения, Модули, Не цели, Потоки и владение, Проверенные версии и решения по зависимостям, Проверка, Ревью этапа 1 и исправления (+4 more)
 
 ### Community 36 - "1. `rodio` 0.23: устройство вывода, перечисление, выбор по имени, смена на ходу"
 Cohesion: 0.40
@@ -292,25 +346,21 @@ Nodes (5): 3.1. Метаданные, 3.2. API: заголовок + текст 
 Cohesion: 0.40
 Nodes (5): 4.1. Метаданные, 4.2. `bundled` и C-компилятор, 4.3. Основной API, 4.4. Потокобезопасность, 4. `rusqlite` 0.43.0
 
-### Community 45 - "Requirement: Borderless Window"
-Cohesion: 0.40
-Nodes (5): Requirement: Borderless Window, Scenario: Закрытие собственной кнопкой, Scenario: Изменение размера за угол, Scenario: Перемещение за верхнюю зону, Scenario: Разворот на весь экран
+### Community 45 - "audio_probe.rs"
+Cohesion: 0.16
+Nodes (5): STATE_INTERVAL, collect(), file_name(), main(), print_event()
 
-### Community 46 - "Requirement: Equalizer Screen"
-Cohesion: 0.40
-Nodes (5): Requirement: Equalizer Screen, Scenario: Выбор пресета, Scenario: Закрытие эквалайзера, Scenario: Открытие эквалайзера, Scenario: Сохранение своего пресета
+### Community 47 - "Design — ядро звука"
+Cohesion: 0.18
+Nodes (10): Design — ядро звука, Границы, Декодирование, Конец трека и переходы, Очередь, Поиск позиции, Поток и владение, Проверка (+2 more)
 
-### Community 47 - "Requirement: First Run And Background Scan"
-Cohesion: 0.40
-Nodes (5): Requirement: First Run And Background Scan, Scenario: Интерфейс во время сканирования, Scenario: Окончание сканирования, Scenario: Первый запуск с пустой библиотекой, Scenario: Старт сканирования
+### Community 48 - "Proposal"
+Cohesion: 0.25
+Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
-### Community 48 - "Requirement: Now Playing Screen"
-Cohesion: 0.40
-Nodes (5): Requirement: Now Playing Screen, Scenario: Выбор правой колонки, Scenario: Открытие экрана «Сейчас играет», Scenario: Трек без текста, Scenario: Фон из обложки
-
-### Community 49 - "Requirement: Player Bar"
-Cohesion: 0.40
-Nodes (5): Requirement: Player Bar, Scenario: Переключение play и pause, Scenario: Перемотка полосой прогресса, Scenario: Прогресс при скрытой правой карточке, Scenario: Состав нижней панели
+### Community 49 - "ADDED Requirements"
+Cohesion: 0.25
+Nodes (7): ADDED Requirements, Purpose, Requirement: Color Customization, Scenario: Переопределение отдельного цвета, Scenario: Производные цвета от акцента, Scenario: Цвета из палитры по умолчанию, Spec Delta
 
 ### Community 50 - "10. Biquad EQ"
 Cohesion: 0.50
@@ -364,41 +414,41 @@ Nodes (4): 7.1. Перечисление аудиовыходов через cpa
 Cohesion: 0.50
 Nodes (4): 9.1. Метаданные, 9.2. Что делает, 9.3. Работает ли с iced, 9. `window-vibrancy` (актуальная версия — 0.8.1, не 0.7)
 
-### Community 63 - "Requirement: Default Theme"
-Cohesion: 0.50
-Nodes (4): Requirement: Default Theme, Scenario: Возврат к теме по умолчанию, Scenario: Первый запуск, Scenario: Удалённый файл темы по умолчанию
+### Community 63 - "Proposal"
+Cohesion: 0.25
+Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
-### Community 64 - "Requirement: Shipped Themes"
-Cohesion: 0.50
-Nodes (4): Requirement: Shipped Themes, Scenario: AMOLED-чёрная тема, Scenario: Полный список тем после установки, Scenario: Светлая тема
+### Community 64 - "Requirements"
+Cohesion: 0.25
+Nodes (7): Purpose, Requirement: Color Customization, Requirements, Scenario: Переопределение отдельного цвета, Scenario: Производные цвета от акцента, Scenario: Цвета из палитры по умолчанию, theme-system Specification
 
-### Community 65 - "Requirement: Theme Error Handling"
-Cohesion: 0.50
-Nodes (4): Requirement: Theme Error Handling, Scenario: Недопустимое значение параметра, Scenario: Работа после ошибки, Scenario: Синтаксическая ошибка
+### Community 65 - "Requirement: Background Customization"
+Cohesion: 0.29
+Nodes (7): Requirement: Background Customization, Scenario: Градиент, Scenario: Заполнение и растяжение, Scenario: Изображение с затемнением, Scenario: Однотонный фон, Scenario: Размытая обложка, Scenario: Цвет под обложку
 
-### Community 66 - "Requirement: Theme File Model"
-Cohesion: 0.50
-Nodes (4): Requirement: Theme File Model, Scenario: Один файл — одна тема, Scenario: Отсутствие встроенного редактора, Scenario: Редактирование вне программы
+### Community 66 - "ADDED Requirements"
+Cohesion: 0.29
+Nodes (6): ADDED Requirements, Purpose, Requirement: Queue Screen, Scenario: Смена порядка перетаскиванием, Scenario: Удаление трека из очереди, Spec Delta
 
-### Community 67 - "Requirement: Theme Reload"
-Cohesion: 0.50
-Nodes (4): Requirement: Theme Reload, Scenario: Воспроизведение при перезагрузке, Scenario: Отсутствие автоматического слежения, Scenario: Перезагрузка изменённого акцента
+### Community 67 - "Tasks"
+Cohesion: 0.29
+Nodes (6): 1. Спецификации и архитектура, 2. Каркас проекта, 3. Пробы этапа 1, 4. Карта и проверки, Tasks, Workflow follow-up
 
-### Community 68 - "Requirement: Library View"
-Cohesion: 0.50
-Nodes (4): Requirement: Library View, Scenario: Обновление библиотеки, Scenario: Переход на вкладку жанров, Scenario: Четыре вкладки библиотеки
+### Community 68 - "Tasks"
+Cohesion: 0.29
+Nodes (6): 1. Очередь, 2. Декодирование, 3. Движок, 4. Проверка, Tasks, Workflow follow-up
 
-### Community 69 - "Requirement: Settings And Localization"
-Cohesion: 0.50
-Nodes (4): Requirement: Settings And Localization, Scenario: Возврат на русский, Scenario: Переключение на английский, Scenario: Разделы настроек
+### Community 69 - "Requirement: Background Customization"
+Cohesion: 0.29
+Nodes (7): Requirement: Background Customization, Scenario: Градиент, Scenario: Заполнение и растяжение, Scenario: Изображение с затемнением, Scenario: Однотонный фон, Scenario: Размытая обложка, Scenario: Цвет под обложку
 
-### Community 70 - "Requirement: Track Table"
-Cohesion: 0.50
-Nodes (4): Requirement: Track Table, Scenario: Подсветка играющего трека, Scenario: Превью обложки в строке, Scenario: Сортировка по названию
+### Community 70 - "Requirements"
+Cohesion: 0.29
+Nodes (6): Purpose, Requirement: Queue Screen, Requirements, Scenario: Смена порядка перетаскиванием, Scenario: Удаление трека из очереди, ui-shell Specification
 
-### Community 71 - "Requirement: Window Geometry And Responsive Layout"
-Cohesion: 0.50
-Nodes (4): Requirement: Window Geometry And Responsive Layout, Scenario: Возврат широкого окна, Scenario: Восстановление размера и положения, Scenario: Узкое окно
+### Community 71 - "Requirement: Now Playing Card And Equalizer Placement"
+Cohesion: 0.33
+Nodes (6): Requirement: Now Playing Card And Equalizer Placement, Scenario: Всплывающий эквалайзер по умолчанию, Scenario: Закреплённый эквалайзер, Scenario: Скрытие карточки, Scenario: Текст или визуализатор вместо обложки, Scenario: Форма обложки
 
 ### Community 72 - "2. `rodio::Player` в 0.23"
 Cohesion: 0.67
@@ -408,37 +458,197 @@ Nodes (3): 2.1 Очерёдность, 2.2 Может ли `Player` делать
 Cohesion: 0.67
 Nodes (3): 8.1 `ebur128` — рекомендую, 8.2 Прочие крейты, 8. ReplayGain / EBU R128
 
-### Community 80 - "app.rs"
-Cohesion: 0.20
-Nodes (8): App, boot(), Message, Closed, Opened, subscription(), update(), view()
+### Community 75 - "Requirement: Panel And Window Customization"
+Cohesion: 0.33
+Nodes (6): Requirement: Panel And Window Customization, Scenario: Панели вплотную, Scenario: Плавающие панели, Scenario: Полупрозрачность и рамка, Scenario: Прозрачность окна, Scenario: Тень панелей
+
+### Community 80 - "Requirement: Player Bar And Typography"
+Cohesion: 0.33
+Nodes (6): Requirement: Player Bar And Typography, Scenario: Вид кнопки play/pause, Scenario: Высота нижней панели, Scenario: Значки и логотип из темы, Scenario: Порядок кнопок, толщина ползунков и форма бегунка, Scenario: Шрифты интерфейса и текстов песен
 
 ### Community 81 - "Производительность OPSM"
-Cohesion: 0.40
-Nodes (4): Замеры этапа 1 (каркас, 2026-12-03), Правила, которые нельзя нарушать при оптимизации, Производительность OPSM, Сборка
+Cohesion: 0.33
+Nodes (5): Замеры этапа 1 (каркас, 2026-12-03), Замеры этапа 2 (ядро звука, 2026-12-03), Правила, которые нельзя нарушать при оптимизации, Производительность OPSM, Сборка
 
 ### Community 82 - "Безопасность зависимостей (cargo audit)"
 Cohesion: 0.50
 Nodes (3): Безопасность зависимостей (cargo audit), Итог, Правила на будущее
 
+### Community 85 - "Requirement: Sidebar Customization"
+Cohesion: 0.33
+Nodes (6): Requirement: Sidebar Customization, Scenario: Логотип, картинка и счётчик, Scenario: Панель справа, Scenario: Порядок пунктов, Scenario: Режим только значков, Scenario: Скрытие пункта
+
+### Community 86 - "Requirement: Table Customization"
+Cohesion: 0.33
+Nodes (6): Requirement: Table Customization, Scenario: Отключение превью и чередование строк, Scenario: Плотность таблицы, Scenario: Порядок колонок, Scenario: Стиль играющего трека, Scenario: Ширина колонки
+
+### Community 87 - "Requirement: Keyboard Shortcuts"
+Cohesion: 0.33
+Nodes (6): Requirement: Keyboard Shortcuts, Scenario: Mute, Scenario: Отключение горячих клавиш, Scenario: Переключение треков, Scenario: Пробел, Scenario: Стрелки перемотки и громкости
+
+### Community 88 - "Requirement: Main Window Zones"
+Cohesion: 0.33
+Nodes (6): Requirement: Main Window Zones, Scenario: Выделение активного пункта, Scenario: Подсказка поля поиска, Scenario: Состав боковой панели, Scenario: Стартовый раздел, Scenario: Счётчик треков
+
+### Community 89 - "Requirement: Now Playing Card And Equalizer Placement"
+Cohesion: 0.33
+Nodes (6): Requirement: Now Playing Card And Equalizer Placement, Scenario: Всплывающий эквалайзер по умолчанию, Scenario: Закреплённый эквалайзер, Scenario: Скрытие карточки, Scenario: Текст или визуализатор вместо обложки, Scenario: Форма обложки
+
+### Community 90 - "Requirement: Panel And Window Customization"
+Cohesion: 0.33
+Nodes (6): Requirement: Panel And Window Customization, Scenario: Панели вплотную, Scenario: Плавающие панели, Scenario: Полупрозрачность и рамка, Scenario: Прозрачность окна, Scenario: Тень панелей
+
+### Community 91 - "Requirement: Player Bar And Typography"
+Cohesion: 0.33
+Nodes (6): Requirement: Player Bar And Typography, Scenario: Вид кнопки play/pause, Scenario: Высота нижней панели, Scenario: Значки и логотип из темы, Scenario: Порядок кнопок, толщина ползунков и форма бегунка, Scenario: Шрифты интерфейса и текстов песен
+
+### Community 92 - "Requirement: Sidebar Customization"
+Cohesion: 0.33
+Nodes (6): Requirement: Sidebar Customization, Scenario: Логотип, картинка и счётчик, Scenario: Панель справа, Scenario: Порядок пунктов, Scenario: Режим только значков, Scenario: Скрытие пункта
+
+### Community 93 - "Requirement: Table Customization"
+Cohesion: 0.33
+Nodes (6): Requirement: Table Customization, Scenario: Отключение превью и чередование строк, Scenario: Плотность таблицы, Scenario: Порядок колонок, Scenario: Стиль играющего трека, Scenario: Ширина колонки
+
+### Community 94 - "Requirement: Keyboard Shortcuts"
+Cohesion: 0.33
+Nodes (6): Requirement: Keyboard Shortcuts, Scenario: Mute, Scenario: Отключение горячих клавиш, Scenario: Переключение треков, Scenario: Пробел, Scenario: Стрелки перемотки и громкости
+
+### Community 95 - "Requirement: Main Window Zones"
+Cohesion: 0.33
+Nodes (6): Requirement: Main Window Zones, Scenario: Выделение активного пункта, Scenario: Подсказка поля поиска, Scenario: Состав боковой панели, Scenario: Стартовый раздел, Scenario: Счётчик треков
+
+### Community 96 - "Requirement: Borderless Window"
+Cohesion: 0.40
+Nodes (5): Requirement: Borderless Window, Scenario: Закрытие собственной кнопкой, Scenario: Изменение размера за угол, Scenario: Перемещение за верхнюю зону, Scenario: Разворот на весь экран
+
+### Community 97 - "Requirement: Equalizer Screen"
+Cohesion: 0.40
+Nodes (5): Requirement: Equalizer Screen, Scenario: Выбор пресета, Scenario: Закрытие эквалайзера, Scenario: Открытие эквалайзера, Scenario: Сохранение своего пресета
+
+### Community 98 - "Requirement: First Run And Background Scan"
+Cohesion: 0.40
+Nodes (5): Requirement: First Run And Background Scan, Scenario: Интерфейс во время сканирования, Scenario: Окончание сканирования, Scenario: Первый запуск с пустой библиотекой, Scenario: Старт сканирования
+
+### Community 99 - "Requirement: Now Playing Screen"
+Cohesion: 0.40
+Nodes (5): Requirement: Now Playing Screen, Scenario: Выбор правой колонки, Scenario: Открытие экрана «Сейчас играет», Scenario: Трек без текста, Scenario: Фон из обложки
+
+### Community 100 - "Requirement: Player Bar"
+Cohesion: 0.40
+Nodes (5): Requirement: Player Bar, Scenario: Переключение play и pause, Scenario: Перемотка полосой прогресса, Scenario: Прогресс при скрытой правой карточке, Scenario: Состав нижней панели
+
+### Community 101 - "Requirement: Borderless Window"
+Cohesion: 0.40
+Nodes (5): Requirement: Borderless Window, Scenario: Закрытие собственной кнопкой, Scenario: Изменение размера за угол, Scenario: Перемещение за верхнюю зону, Scenario: Разворот на весь экран
+
+### Community 102 - "Requirement: Equalizer Screen"
+Cohesion: 0.40
+Nodes (5): Requirement: Equalizer Screen, Scenario: Выбор пресета, Scenario: Закрытие эквалайзера, Scenario: Открытие эквалайзера, Scenario: Сохранение своего пресета
+
+### Community 103 - "Requirement: First Run And Background Scan"
+Cohesion: 0.40
+Nodes (5): Requirement: First Run And Background Scan, Scenario: Интерфейс во время сканирования, Scenario: Окончание сканирования, Scenario: Первый запуск с пустой библиотекой, Scenario: Старт сканирования
+
+### Community 104 - "Requirement: Now Playing Screen"
+Cohesion: 0.40
+Nodes (5): Requirement: Now Playing Screen, Scenario: Выбор правой колонки, Scenario: Открытие экрана «Сейчас играет», Scenario: Трек без текста, Scenario: Фон из обложки
+
+### Community 105 - "Requirement: Player Bar"
+Cohesion: 0.40
+Nodes (5): Requirement: Player Bar, Scenario: Переключение play и pause, Scenario: Перемотка полосой прогресса, Scenario: Прогресс при скрытой правой карточке, Scenario: Состав нижней панели
+
+### Community 106 - "Requirement: Default Theme"
+Cohesion: 0.50
+Nodes (4): Requirement: Default Theme, Scenario: Возврат к теме по умолчанию, Scenario: Первый запуск, Scenario: Удалённый файл темы по умолчанию
+
+### Community 107 - "Requirement: Shipped Themes"
+Cohesion: 0.50
+Nodes (4): Requirement: Shipped Themes, Scenario: AMOLED-чёрная тема, Scenario: Полный список тем после установки, Scenario: Светлая тема
+
+### Community 108 - "Requirement: Theme Error Handling"
+Cohesion: 0.50
+Nodes (4): Requirement: Theme Error Handling, Scenario: Недопустимое значение параметра, Scenario: Работа после ошибки, Scenario: Синтаксическая ошибка
+
+### Community 109 - "Requirement: Theme File Model"
+Cohesion: 0.50
+Nodes (4): Requirement: Theme File Model, Scenario: Один файл — одна тема, Scenario: Отсутствие встроенного редактора, Scenario: Редактирование вне программы
+
+### Community 110 - "Requirement: Theme Reload"
+Cohesion: 0.50
+Nodes (4): Requirement: Theme Reload, Scenario: Воспроизведение при перезагрузке, Scenario: Отсутствие автоматического слежения, Scenario: Перезагрузка изменённого акцента
+
+### Community 111 - "Requirement: Library View"
+Cohesion: 0.50
+Nodes (4): Requirement: Library View, Scenario: Обновление библиотеки, Scenario: Переход на вкладку жанров, Scenario: Четыре вкладки библиотеки
+
+### Community 112 - "Requirement: Settings And Localization"
+Cohesion: 0.50
+Nodes (4): Requirement: Settings And Localization, Scenario: Возврат на русский, Scenario: Переключение на английский, Scenario: Разделы настроек
+
+### Community 113 - "Requirement: Track Table"
+Cohesion: 0.50
+Nodes (4): Requirement: Track Table, Scenario: Подсветка играющего трека, Scenario: Превью обложки в строке, Scenario: Сортировка по названию
+
+### Community 114 - "Requirement: Window Geometry And Responsive Layout"
+Cohesion: 0.50
+Nodes (4): Requirement: Window Geometry And Responsive Layout, Scenario: Возврат широкого окна, Scenario: Восстановление размера и положения, Scenario: Узкое окно
+
+### Community 115 - "Requirement: Default Theme"
+Cohesion: 0.50
+Nodes (4): Requirement: Default Theme, Scenario: Возврат к теме по умолчанию, Scenario: Первый запуск, Scenario: Удалённый файл темы по умолчанию
+
+### Community 116 - "Requirement: Shipped Themes"
+Cohesion: 0.50
+Nodes (4): Requirement: Shipped Themes, Scenario: AMOLED-чёрная тема, Scenario: Полный список тем после установки, Scenario: Светлая тема
+
+### Community 117 - "Requirement: Theme Error Handling"
+Cohesion: 0.50
+Nodes (4): Requirement: Theme Error Handling, Scenario: Недопустимое значение параметра, Scenario: Работа после ошибки, Scenario: Синтаксическая ошибка
+
+### Community 118 - "Requirement: Theme File Model"
+Cohesion: 0.50
+Nodes (4): Requirement: Theme File Model, Scenario: Один файл — одна тема, Scenario: Отсутствие встроенного редактора, Scenario: Редактирование вне программы
+
+### Community 119 - "Requirement: Theme Reload"
+Cohesion: 0.50
+Nodes (4): Requirement: Theme Reload, Scenario: Воспроизведение при перезагрузке, Scenario: Отсутствие автоматического слежения, Scenario: Перезагрузка изменённого акцента
+
+### Community 120 - "Requirement: Library View"
+Cohesion: 0.50
+Nodes (4): Requirement: Library View, Scenario: Обновление библиотеки, Scenario: Переход на вкладку жанров, Scenario: Четыре вкладки библиотеки
+
+### Community 121 - "Requirement: Settings And Localization"
+Cohesion: 0.50
+Nodes (4): Requirement: Settings And Localization, Scenario: Возврат на русский, Scenario: Переключение на английский, Scenario: Разделы настроек
+
+### Community 122 - "Requirement: Track Table"
+Cohesion: 0.50
+Nodes (4): Requirement: Track Table, Scenario: Подсветка играющего трека, Scenario: Превью обложки в строке, Scenario: Сортировка по названию
+
+### Community 123 - "Requirement: Window Geometry And Responsive Layout"
+Cohesion: 0.50
+Nodes (4): Requirement: Window Geometry And Responsive Layout, Scenario: Возврат широкого окна, Scenario: Восстановление размера и положения, Scenario: Узкое окно
+
 ## Knowledge Gaps
-- **10 isolated node(s):** `opsm`, `Opened`, `Closed`, `Opened`, `Closed` (+5 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 546 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **8 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **29 isolated node(s):** `SetQueue`, `Play`, `Pause`, `Toggle`, `Stop` (+24 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 940 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **14 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `ADDED Requirements` connect `ADDED Requirements` to `Requirement: Shipped Themes`, `Requirement: Sidebar Customization`, `Requirement: Table Customization`, `Requirement: Theme Error Handling`, `Requirement: Theme File Model`, `Requirement: Theme Reload`, `Requirement: Default Theme`, `Requirement: Background Customization`, `Requirement: Now Playing Card And Equalizer Placement`, `Requirement: Panel And Window Customization`, `Requirement: Player Bar And Typography`?**
-  _High betweenness centrality (0.006) - this node is a cross-community bridge._
-- **What connects `opsm`, `Opened`, `Closed` to the rest of the system?**
-  _10 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Why does `Queue` connect `Queue` to `audio_probe.rs`, `Audio`?**
+  _High betweenness centrality (0.004) - this node is a cross-community bridge._
+- **What connects `SetQueue`, `Play`, `Pause` to the rest of the system?**
+  _29 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `probe.rs` be split into smaller, more focused modules?**
-  _Cohesion score 0.09309309309309309 - nodes in this community are weakly interconnected._
-- **Why does `ADDED Requirements` connect `ADDED Requirements` to `Requirement: Keyboard Shortcuts`, `Requirement: Main Window Zones`, `Requirement: Library View`, `Requirement: Settings And Localization`, `Requirement: Track Table`, `Requirement: Window Geometry And Responsive Layout`, `Requirement: Borderless Window`, `Requirement: Equalizer Screen`, `Requirement: First Run And Background Scan`, `Requirement: Now Playing Screen`, `Requirement: Player Bar`?**
-  _High betweenness centrality (0.005) - this node is a cross-community bridge._
+  _Cohesion score 0.06894049346879536 - nodes in this community are weakly interconnected._
+- **Why does `Command` connect `Command` to `engine.rs`, `audio_probe.rs`, `Audio`, `Queue`?**
+  _High betweenness centrality (0.003) - this node is a cross-community bridge._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
   _Cohesion score 0.043478260869565216 - nodes in this community are weakly interconnected._
-- **Why does `Tray` connect `tray.rs` to `probe.rs`?**
-  _High betweenness centrality (0.005) - this node is a cross-community bridge._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
+  _Cohesion score 0.043478260869565216 - nodes in this community are weakly interconnected._
+- **Should `Requirements` be split into smaller, more focused modules?**
   _Cohesion score 0.043478260869565216 - nodes in this community are weakly interconnected._

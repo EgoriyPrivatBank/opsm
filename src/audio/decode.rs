@@ -5,7 +5,8 @@
 //! `opus` (libopus), because neither rodio nor symphonia decodes Opus.
 
 use std::fs::File;
-use std::path::Path;
+use std::io::SeekFrom;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ogg::PacketReader;
@@ -19,6 +20,7 @@ const OPUS_CHANNELS: u16 = 2;
 const MAX_FRAME: usize = 5_760;
 
 pub struct OpusSource {
+    path: PathBuf,
     reader: PacketReader<File>,
     decoder: Decoder,
     pcm: Vec<f32>,
@@ -27,27 +29,30 @@ pub struct OpusSource {
     done: bool,
     channels: ChannelCount,
     sample_rate: SampleRate,
+    total: Option<Duration>,
+    serial: Option<u32>,
 }
 
 impl OpusSource {
     pub fn open(path: &Path) -> Result<Self, String> {
-        let file = File::open(path).map_err(|error| error.to_string())?;
-        let reader = PacketReader::new(file);
-        let decoder =
-            Decoder::new(OPUS_RATE, Channels::Stereo).map_err(|error| error.to_string())?;
-
-        // Preallocated once: the decode loop must not allocate per packet.
-        let pcm = vec![0.0; MAX_FRAME * OPUS_CHANNELS as usize];
+        let path = path.to_path_buf();
+        let mut reader = open_reader(&path)?;
+        let (total, serial) = scan_stream(&mut reader)?;
+        skip_headers(&mut reader)?;
 
         Ok(Self {
+            path,
             reader,
-            decoder,
-            pcm,
+            decoder: new_decoder()?,
+            // Preallocated once: the decode loop must not allocate per packet.
+            pcm: vec![0.0; MAX_FRAME * OPUS_CHANNELS as usize],
             frame_samples: 0,
             cursor: 0,
             done: false,
             channels: ChannelCount::new(OPUS_CHANNELS).expect("stereo is not zero"),
             sample_rate: SampleRate::new(OPUS_RATE).expect("48 kHz is not zero"),
+            total,
+            serial,
         })
     }
 
@@ -70,9 +75,8 @@ impl OpusSource {
                 continue;
             }
 
-            // shortcut: Opus pre-skip and the last-packet granule are ignored,
-            // so a file may start or end with a few milliseconds of padding.
-            // Upgrade when gapless playback is requested.
+            // shortcut: Opus pre-skip is ignored, so a file may start with a
+            // few milliseconds of silence. Upgrade when gapless is requested.
             match self
                 .decoder
                 .decode_float(&packet.data, &mut self.pcm, false)
@@ -91,6 +95,17 @@ impl OpusSource {
                 }
             }
         }
+    }
+
+    fn restart(&mut self) -> Result<(), String> {
+        self.reader = open_reader(&self.path)?;
+        skip_headers(&mut self.reader)?;
+        self.decoder = new_decoder()?;
+        self.cursor = 0;
+        self.frame_samples = 0;
+        self.done = false;
+
+        Ok(())
     }
 }
 
@@ -129,12 +144,102 @@ impl Source for OpusSource {
     }
 
     fn total_duration(&self) -> Option<Duration> {
-        None
+        self.total
     }
 
-    fn try_seek(&mut self, _position: Duration) -> Result<(), SeekError> {
-        Err(SeekError::NotSupported {
-            underlying_source: "opus",
-        })
+    fn try_seek(&mut self, position: Duration) -> Result<(), SeekError> {
+        let Some(serial) = self.serial else {
+            return Err(not_supported());
+        };
+
+        let goal = (position.as_secs_f64() * OPUS_RATE as f64) as u64;
+
+        match self.reader.seek_absgp(Some(serial), goal) {
+            Ok(true) => {
+                // libopus keeps predictive state; a seek must start a new decoder.
+                self.decoder = new_decoder().map_err(|_| not_supported())?;
+                self.cursor = 0;
+                self.frame_samples = 0;
+                self.done = false;
+
+                Ok(())
+            }
+            _ => {
+                // The reader position is unknown after a failed seek.
+                let _ = self.restart();
+                Err(not_supported())
+            }
+        }
+    }
+}
+
+fn not_supported() -> SeekError {
+    SeekError::NotSupported {
+        underlying_source: "opus",
+    }
+}
+
+fn open_reader(path: &Path) -> Result<PacketReader<File>, String> {
+    let file = File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
+
+    Ok(PacketReader::new(file))
+}
+
+fn new_decoder() -> Result<Decoder, String> {
+    Decoder::new(OPUS_RATE, Channels::Stereo).map_err(|error| error.to_string())
+}
+
+/// Walks every packet header to find the last granule position (total sample
+/// count) and the logical stream serial, then rewinds to the start.
+///
+/// shortcut: this walks the whole container once per Opus track; the library
+/// will supply the duration from tags later, and this scan becomes a fallback.
+fn scan_stream(reader: &mut PacketReader<File>) -> Result<(Option<Duration>, Option<u32>), String> {
+    let mut serial = None;
+    let mut last = 0u64;
+
+    loop {
+        match reader.read_packet() {
+            Ok(Some(packet)) => {
+                if serial.is_none() {
+                    serial = Some(packet.stream_serial());
+                }
+
+                let granule = packet.absgp_page();
+
+                if granule != u64::MAX {
+                    last = granule;
+                }
+            }
+            Ok(None) => break,
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+
+    reader
+        .seek_bytes(SeekFrom::Start(0))
+        .map_err(|error| error.to_string())?;
+
+    let total = (last > 0).then(|| Duration::from_secs_f64(last as f64 / OPUS_RATE as f64));
+
+    Ok((total, serial))
+}
+
+/// Consumes the `OpusHead` and `OpusTags` packets so the decoder never sees them.
+fn skip_headers(reader: &mut PacketReader<File>) -> Result<(), String> {
+    let head = reader
+        .read_packet()
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| String::from("empty Ogg stream"))?;
+
+    if !head.data.starts_with(b"OpusHead") {
+        return Err(String::from("Ogg stream is not Opus"));
+    }
+
+    match reader.read_packet() {
+        Ok(Some(tags)) if tags.data.starts_with(b"OpusTags") => Ok(()),
+        Ok(Some(_)) => Err(String::from("Opus stream has no tags packet")),
+        Ok(None) => Ok(()),
+        Err(error) => Err(error.to_string()),
     }
 }
