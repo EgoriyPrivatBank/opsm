@@ -27,7 +27,7 @@
 | Перемотка OPUS | цель 1,00 с → позиция 1,00 с | лог `opus-seek2.log` |
 | Смена устройства | позиция 3,07 с сохранилась | лог `audio-probe2.log` |
 | Размер `opsm.exe` (release) | 14,66 МБ | `target\release\opsm.exe` |
-| Размер `audio_probe.exe` (release) | 3,7 МБ (отдельная временная программа) | `target\release\audio_probe.exe` |
+| Размер `audio_probe.exe` (release) | 3,68 МБ (отдельная временная программа) | `target\release\audio_probe.exe` |
 
 Трек не обрезается: конец определяется по `Player::empty()`, а не по расчётной длительности.
 
