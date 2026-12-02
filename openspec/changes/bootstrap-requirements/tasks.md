@@ -10,7 +10,7 @@
 - [x] 2.1 Создать `Cargo.toml` с проверенными версиями и профилем release (LTO, strip). Проверка: `cargo metadata` и `cargo build` без ошибок.
 - [x] 2.2 Создать `src/main.rs` в режиме `iced::daemon` с окном OPSM и заглушкой экрана. Проверка: `cargo run` открывает окно (подтверждено скриншотом), закрытие не роняет процесс до `iced::exit`.
 - [x] 2.3 Создать модули, нужные этапу 1 (`app`, `audio::{device,decode,crossfade}`, `system::tray`); остальные модули добавляются вместе со своими этапами. Проверка: `cargo clippy --all-targets -- -D warnings` проходит.
-- [ ] 2.4 Проверить профиль release. Проверка: `cargo build --release` и размер бинарника записан в `docs/performance.md`.
+- [x] 2.4 Проверить профиль release. Проверка: `cargo build --release` (14,66 МБ) и размер бинарника записан в `docs/performance.md`.
 
 ## 3. Пробы этапа 1
 
@@ -23,9 +23,9 @@
 ## 4. Карта и проверки
 
 - [x] 4.1 Построить `graphify-out/` без `target/`. Проверка: `graphify-out/graph.json`, `GRAPH_REPORT.md`, `graph.html` существуют (799 узлов, 848 связей).
-- [ ] 4.2 Прогнать обязательные проверки. Проверка: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo build --release` — все с кодом 0.
-- [ ] 4.3 Запустить `cargo audit`. Проверка: отчёт сохранён, найденное записано в `tasks.md` или `design.md`.
-- [ ] 4.4 Провести ревью через `ponytail-review`. Проверка: найденное исправлено или записано в `design.md`.
+- [x] 4.2 Прогнать обязательные проверки. Проверка: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (5 тестов), `cargo build --release` — все с кодом 0.
+- [x] 4.3 Запустить `cargo audit`. Проверка: отчёт `docs/security.md` + сырой вывод; 0 уязвимостей, 7 предупреждений (транзитивные, без исправлений).
+- [x] 4.4 Провести ревью через `ponytail-review`. Проверка: 1 блокер и 5 замечаний исправлены, остальное записано в `design.md`.
 
 ## Workflow follow-up
 
