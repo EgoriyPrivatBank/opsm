@@ -1,0 +1,444 @@
+# Graph Report - music-player-rust  (2026-12-03)
+
+## Corpus Check
+- 34 files · ~42,699 words
+- Verdict: corpus is large enough that graph structure adds value.
+- Unclassified: 3 file(s) not represented in the graph (top: (none) 3)
+
+## Summary
+- 814 nodes · 861 edges · 85 communities (77 shown, 8 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 8 edges (avg confidence: 0.85)
+- Token cost: 0 input · 0 output
+
+## Community Hubs (Navigation)
+- probe.rs
+- ADDED Requirements
+- ADDED Requirements
+- ADDED Requirements
+- ADDED Requirements
+- ADDED Requirements
+- ADDED Requirements
+- ADDED Requirements
+- ADDED Requirements
+- ADDED Requirements
+- decode.rs
+- ADDED Requirements
+- tray.rs
+- Источники
+- Design — архитектура OPSM
+- crossfade.rs
+- 1. `iced::daemon`
+- Системный слой: проверка крейтов (Windows + Linux)
+- Proposal
+- ADDED Requirements
+- device.rs
+- 10. Изменения 0.13 → 0.14, важные для плеера
+- 1. `tray-icon` 0.27.0
+- Requirement: Background Customization
+- ADDED Requirements
+- Tasks
+- Rust audio stack для локального музыкального плеера (Windows + Linux)
+- Cargo.toml
+- iced 0.14.0 — проверенный API
+- Requirement: Now Playing Card And Equalizer Placement
+- Requirement: Panel And Window Customization
+- Requirement: Player Bar And Typography
+- Requirement: Sidebar Customization
+- Requirement: Table Customization
+- Requirement: Keyboard Shortcuts
+- Requirement: Main Window Zones
+- 1. `rodio` 0.23: устройство вывода, перечисление, выбор по имени, смена на ходу
+- 3. Два источника одновременно с независимой громкостью (кроссфейд)
+- 4. Свой `rodio::Source` в 0.23
+- 6. `symphonia` 0.6.1: кодеки и **вопрос про Opus**
+- 4. Кастомный фрейм окна
+- 6. Контроль перерисовки (redraw)
+- 2. `single-instance` 0.3.3
+- 3. `notify-rust` 4.19.0
+- 4. `rusqlite` 0.43.0
+- Requirement: Borderless Window
+- Requirement: Equalizer Screen
+- Requirement: First Run And Background Scan
+- Requirement: Now Playing Screen
+- Requirement: Player Bar
+- 10. Biquad EQ
+- 5. `rodio::Decoder` в 0.23: форматы, фичи, seek
+- 7. `symphonia` 0.6: минимальный цикл декодирования и отличия от 0.5
+- 2. Открыть/закрыть окно в рантайме и потом выйти
+- 5. Рендерер: `tiny-skia` vs `wgpu`
+- 7. Изображения из памяти
+- 9. Клавиатура и фокус
+- Cargo.toml, фичи и MSRV
+- Источники
+- 5. `lofty` 0.25.5
+- 6. `image` 0.25.10
+- 7. Windows-специфика
+- 9. `window-vibrancy` (актуальная версия — 0.8.1, не 0.7)
+- Requirement: Default Theme
+- Requirement: Shipped Themes
+- Requirement: Theme Error Handling
+- Requirement: Theme File Model
+- Requirement: Theme Reload
+- Requirement: Library View
+- Requirement: Settings And Localization
+- Requirement: Track Table
+- Requirement: Window Geometry And Responsive Layout
+- 2. `rodio::Player` в 0.23
+- 8. ReplayGain / EBU R128
+- README.md
+- opsm
+- app.rs
+- Производительность OPSM
+- Безопасность зависимостей (cargo audit)
+
+## God Nodes (most connected - your core abstractions)
+1. `OpusSource` - 15 edges
+2. `Rust audio stack для локального музыкального плеера (Windows + Linux)` - 15 edges
+3. `Источники` - 14 edges
+4. `Системный слой: проверка крейтов (Windows + Linux)` - 14 edges
+5. `iced 0.14.0 — проверенный API` - 14 edges
+6. `ADDED Requirements` - 13 edges
+7. `ADDED Requirements` - 13 edges
+8. `ADDED Requirements` - 13 edges
+9. `Design — архитектура OPSM` - 12 edges
+10. `ADDED Requirements` - 12 edges
+
+## Surprising Connections (you probably didn't know these)
+- `Probe` --references--> `Tray`  [EXTRACTED]
+  src/bin/probe.rs → src/system/tray.rs
+
+## Import Cycles
+- None detected.
+
+## Communities (85 total, 8 thin omitted)
+
+### Community 0 - "probe.rs"
+Cohesion: 0.09
+Nodes (16): boot(), check_crossfade(), check_devices(), check_opus(), main(), Message, Closed, Opened (+8 more)
+
+### Community 1 - "ADDED Requirements"
+Cohesion: 0.04
+Nodes (45): ADDED Requirements, Purpose, Requirement: Background Scanning With Progress, Requirement: Duplicate Detection With Confirmation, Requirement: Instant Startup Without Rescan, Requirement: Library Search, Requirement: Library Views, Requirement: Manual Library Refresh (+37 more)
+
+### Community 2 - "ADDED Requirements"
+Cohesion: 0.04
+Nodes (45): ADDED Requirements, Purpose, Requirement: Background Tasks Pause During Game Mode, Requirement: Close Button Exits the Program, Requirement: Game Mode Activation, Requirement: Game Mode Disables Interface Load, Requirement: Linux and Wayland Fallbacks, Requirement: Minimize to Tray by Default (+37 more)
+
+### Community 3 - "ADDED Requirements"
+Cohesion: 0.05
+Nodes (41): ADDED Requirements, Purpose, Requirement: Broken File Skips Neutral, Requirement: Dislike Mark, Requirement: Dislike Modes Setting, Requirement: Equal and Zero Weights, Requirement: Skip Detection Window, Requirement: Time-Based Recovery (+33 more)
+
+### Community 4 - "ADDED Requirements"
+Cohesion: 0.05
+Nodes (37): ADDED Requirements, Purpose, Requirement: Audio decoding, Requirement: Broken file handling, Requirement: Output device selection, Requirement: Playback controls, Requirement: Playback queue, Requirement: Repeat modes (+29 more)
+
+### Community 5 - "ADDED Requirements"
+Cohesion: 0.06
+Nodes (34): ADDED Requirements, Purpose, Requirement: Lrc Timing And Offset, Requirement: Lyrics Source Priority, Requirement: Malformed Lrc Lines, Requirement: Manual Lrc Loading, Requirement: Missing Lyrics State, Requirement: Plain Text Lyrics (+26 more)
+
+### Community 6 - "ADDED Requirements"
+Cohesion: 0.06
+Nodes (34): ADDED Requirements, Purpose, Requirement: Adding Tracks to Playlists, Requirement: Favorites Playlist, Requirement: Missing Tracks in Playlists, Requirement: Playlist Creation, Requirement: Playlist Deletion, Requirement: Playlist Persistence (+26 more)
+
+### Community 7 - "ADDED Requirements"
+Cohesion: 0.06
+Nodes (33): ADDED Requirements, Purpose, Requirement: Audio hot path, Requirement: Interface frame rate cap, Requirement: Lazy cover loading, Requirement: Low priority for background tasks, Requirement: Performance measurement, Requirement: Redraw only on changes (+25 more)
+
+### Community 8 - "ADDED Requirements"
+Cohesion: 0.06
+Nodes (32): ADDED Requirements, Purpose, Requirement: Built-in equalizer presets, Requirement: Crossfade, Requirement: Crossfade on short tracks, Requirement: Equalizer bypass, Requirement: ReplayGain background calculation, Requirement: ReplayGain from tags (+24 more)
+
+### Community 9 - "ADDED Requirements"
+Cohesion: 0.07
+Nodes (29): ADDED Requirements, Purpose, Requirement: Export Settings Playlists and Weights to One File, Requirement: Import Settings Playlists and Weights from One File, Requirement: Import Validates Before Applying, Requirement: Installed Version Data Location, Requirement: Portable Version Data Location, Requirement: Restore Playback State (+21 more)
+
+### Community 10 - "decode.rs"
+Cohesion: 0.11
+Nodes (4): MAX_FRAME, OPUS_CHANNELS, OPUS_RATE, OpusSource
+
+### Community 11 - "ADDED Requirements"
+Cohesion: 0.09
+Nodes (22): ADDED Requirements, Purpose, Requirement: Application Name OPSM, Requirement: Installer Requires No Internet, Requirement: Linux Package, Requirement: No Network Access at Runtime, Requirement: Optimized Release Build, Requirement: Portable Folder Build (+14 more)
+
+### Community 12 - "tray.rs"
+Cohesion: 0.18
+Nodes (10): icon_rgba(), pump_messages(), run(), spawn(), Tray, TrayCommand, Next, PlayPause (+2 more)
+
+### Community 13 - "Источники"
+Cohesion: 0.14
+Nodes (14): auto-launch, cpal, image, Linux / EWMH / Wayland, lofty, notify-rust, rusqlite, single-instance / IPC (+6 more)
+
+### Community 14 - "Design — архитектура OPSM"
+Cohesion: 0.15
+Nodes (12): Design — архитектура OPSM, Ключевые технические решения, Модули, Не цели, Потоки и владение, Проверенные версии и решения по зависимостям, Проверка, Ревью этапа 1 и исправления (+4 more)
+
+### Community 15 - "crossfade.rs"
+Cohesion: 0.38
+Nodes (8): both_sides_limit_the_fade(), fade_duration(), gains(), gains_clamp_out_of_range_progress(), gains_never_exceed_one(), secs(), short_track_shrinks_fade(), zero_disables_crossfade()
+
+### Community 16 - "1. `iced::daemon`"
+Cohesion: 0.25
+Nodes (8): 1.1. Сигнатура `iced::daemon::daemon(...)`, 1.2. `TitleFn`, `ViewFn`, `ThemeFn`, 1.3. Как разделяется состояние между окнами, 1.4. `Daemon::run(...)`, 1.5. Важное поведение daemon, 1.6. Официальный пример, 1.7. Минимальный скелет daemon (собран из API, не из примера), 1. `iced::daemon`
+
+### Community 17 - "Системный слой: проверка крейтов (Windows + Linux)"
+Cohesion: 0.25
+Nodes (7): 10. Autostart (не требуется продуктом — только доступность), 8.1. X11 — реалистично, 8.2. Wayland — «не поддерживается», 8. Linux: детект fullscreen — X11 vs Wayland, Открытые вопросы, Сводная таблица, Системный слой: проверка крейтов (Windows + Linux)
+
+### Community 18 - "Proposal"
+Cohesion: 0.25
+Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
+
+### Community 19 - "ADDED Requirements"
+Cohesion: 0.25
+Nodes (7): ADDED Requirements, Purpose, Requirement: Color Customization, Scenario: Переопределение отдельного цвета, Scenario: Производные цвета от акцента, Scenario: Цвета из палитры по умолчанию, Spec Delta
+
+### Community 20 - "device.rs"
+Cohesion: 0.38
+Nodes (3): list(), open_default(), OutputDevice
+
+### Community 21 - "10. Изменения 0.13 → 0.14, важные для плеера"
+Cohesion: 0.29
+Nodes (7): 10.1. `Application` / `Sandbox`, 10.2. `Task` vs `Command`, 10.3. `subscription`, 10.4. `Theme` / `theme::Palette`, 10.5. `container::Style` и `button::Style`, 10.6. Прочие ломающие изменения 0.14, 10. Изменения 0.13 → 0.14, важные для плеера
+
+### Community 22 - "1. `tray-icon` 0.27.0"
+Cohesion: 0.29
+Nodes (7): 1.1. Метаданные и фичи, 1.2. Пакеты для Linux, 1.3. Точный API, 1.4. Windows: создаёт ли tray-icon своё скрытое окно?, 1.5. Официальный пример и интеграция с winit/iced, 1.6. Пункт меню с текущим треком и его обновление, 1. `tray-icon` 0.27.0
+
+### Community 23 - "Requirement: Background Customization"
+Cohesion: 0.29
+Nodes (7): Requirement: Background Customization, Scenario: Градиент, Scenario: Заполнение и растяжение, Scenario: Изображение с затемнением, Scenario: Однотонный фон, Scenario: Размытая обложка, Scenario: Цвет под обложку
+
+### Community 24 - "ADDED Requirements"
+Cohesion: 0.29
+Nodes (6): ADDED Requirements, Purpose, Requirement: Queue Screen, Scenario: Смена порядка перетаскиванием, Scenario: Удаление трека из очереди, Spec Delta
+
+### Community 25 - "Tasks"
+Cohesion: 0.29
+Nodes (6): 1. Спецификации и архитектура, 2. Каркас проекта, 3. Пробы этапа 1, 4. Карта и проверки, Tasks, Workflow follow-up
+
+### Community 26 - "Rust audio stack для локального музыкального плеера (Windows + Linux)"
+Cohesion: 0.33
+Nodes (5): 0. Главный вывод (сначала про противоречие в постановке задачи), 9. Sample-rate conversion: делает ли это rodio/cpal, Rust audio stack для локального музыкального плеера (Windows + Linux), Источники, Открытые вопросы
+
+### Community 27 - "Cargo.toml"
+Cohesion: 0.33
+Nodes (6): Cargo.toml, Анализ, метрики, обработка, Вариант A (рекомендуемый): rodio со всеми нужными кодеками, Вариант B: symphonia 0.6.1 напрямую, Вариант C: Opus (Ogg Opus) — рекомендуемый путь, Кто требует C-тулчейн (важно для Windows)
+
+### Community 28 - "iced 0.14.0 — проверенный API"
+Cohesion: 0.33
+Nodes (5): 3.1. Как задать настройки для каждого окна в daemon, 3. `iced::window::Settings` в 0.14, 8. Tray (иконка в системном трее), iced 0.14.0 — проверенный API, Открытые вопросы
+
+### Community 29 - "Requirement: Now Playing Card And Equalizer Placement"
+Cohesion: 0.33
+Nodes (6): Requirement: Now Playing Card And Equalizer Placement, Scenario: Всплывающий эквалайзер по умолчанию, Scenario: Закреплённый эквалайзер, Scenario: Скрытие карточки, Scenario: Текст или визуализатор вместо обложки, Scenario: Форма обложки
+
+### Community 30 - "Requirement: Panel And Window Customization"
+Cohesion: 0.33
+Nodes (6): Requirement: Panel And Window Customization, Scenario: Панели вплотную, Scenario: Плавающие панели, Scenario: Полупрозрачность и рамка, Scenario: Прозрачность окна, Scenario: Тень панелей
+
+### Community 31 - "Requirement: Player Bar And Typography"
+Cohesion: 0.33
+Nodes (6): Requirement: Player Bar And Typography, Scenario: Вид кнопки play/pause, Scenario: Высота нижней панели, Scenario: Значки и логотип из темы, Scenario: Порядок кнопок, толщина ползунков и форма бегунка, Scenario: Шрифты интерфейса и текстов песен
+
+### Community 32 - "Requirement: Sidebar Customization"
+Cohesion: 0.33
+Nodes (6): Requirement: Sidebar Customization, Scenario: Логотип, картинка и счётчик, Scenario: Панель справа, Scenario: Порядок пунктов, Scenario: Режим только значков, Scenario: Скрытие пункта
+
+### Community 33 - "Requirement: Table Customization"
+Cohesion: 0.33
+Nodes (6): Requirement: Table Customization, Scenario: Отключение превью и чередование строк, Scenario: Плотность таблицы, Scenario: Порядок колонок, Scenario: Стиль играющего трека, Scenario: Ширина колонки
+
+### Community 34 - "Requirement: Keyboard Shortcuts"
+Cohesion: 0.33
+Nodes (6): Requirement: Keyboard Shortcuts, Scenario: Mute, Scenario: Отключение горячих клавиш, Scenario: Переключение треков, Scenario: Пробел, Scenario: Стрелки перемотки и громкости
+
+### Community 35 - "Requirement: Main Window Zones"
+Cohesion: 0.33
+Nodes (6): Requirement: Main Window Zones, Scenario: Выделение активного пункта, Scenario: Подсказка поля поиска, Scenario: Состав боковой панели, Scenario: Стартовый раздел, Scenario: Счётчик треков
+
+### Community 36 - "1. `rodio` 0.23: устройство вывода, перечисление, выбор по имени, смена на ходу"
+Cohesion: 0.40
+Nodes (5): 1.1 Открыть дефолтное устройство, 1.2 `MixerDeviceSink` и `mixer()`, 1.3 Перечисление устройств и выбор по имени, 1.4 Смена устройства на ходу (без перезапуска процесса), 1. `rodio` 0.23: устройство вывода, перечисление, выбор по имени, смена на ходу
+
+### Community 37 - "3. Два источника одновременно с независимой громкостью (кроссфейд)"
+Cohesion: 0.40
+Nodes (5): 3.1 Что есть в 0.23, а чего нет, 3.2 Рабочий подход для кроссфейда: по `Player` на трек, 3.3 Готовый кроссфейд на уровне `Source`, 3.4 Ловушка миксера (важно для плеера, который добавляет треки по клику), 3. Два источника одновременно с независимой громкостью (кроссфейд)
+
+### Community 38 - "4. Свой `rodio::Source` в 0.23"
+Cohesion: 0.40
+Nodes (5): 4.1 Точный трейт, 4.2 `current_span_len` — семантика (цитата из доков), 4.3 Минимальная рабочая реализация, 4.4 Семантика `Source::try_seek`, 4. Свой `rodio::Source` в 0.23
+
+### Community 39 - "6. `symphonia` 0.6.1: кодеки и **вопрос про Opus**"
+Cohesion: 0.40
+Nodes (5): 6.1 Список кодеков (проверено), 6.2 Opus: **нет, не декодирует**, 6.3 Правильный стек для `.opus` (Ogg Opus), 6. `symphonia` 0.6.1: кодеки и **вопрос про Opus**, API декодирования
+
+### Community 40 - "4. Кастомный фрейм окна"
+Cohesion: 0.40
+Nodes (5): 4.1. Функции `window::*`, 4.2. `iced::mouse::Interaction`, 4.3. Как понять, какое окно прислало событие, 4.4. Пример кастомного фрейма, 4. Кастомный фрейм окна
+
+### Community 41 - "6. Контроль перерисовки (redraw)"
+Cohesion: 0.40
+Nodes (5): 6.1. Reactive rendering в 0.14, 6.2. Какие API существуют, 6.3. Ограничение анимации ~30 fps, 6.4. Перерисовываться только при изменении состояния, 6. Контроль перерисовки (redraw)
+
+### Community 42 - "2. `single-instance` 0.3.3"
+Cohesion: 0.40
+Nodes (5): 2.1. Метаданные, 2.2. Реальный API (и почему `SingleInstanceCallback` не существует), 2.3. Поведение по платформам, 2.4. Альтернативы, 2. `single-instance` 0.3.3
+
+### Community 43 - "3. `notify-rust` 4.19.0"
+Cohesion: 0.40
+Nodes (5): 3.1. Метаданные, 3.2. API: заголовок + текст + картинка, 3.3. Фичи по платформам, 3.4. Linux без notification daemon, 3. `notify-rust` 4.19.0
+
+### Community 44 - "4. `rusqlite` 0.43.0"
+Cohesion: 0.40
+Nodes (5): 4.1. Метаданные, 4.2. `bundled` и C-компилятор, 4.3. Основной API, 4.4. Потокобезопасность, 4. `rusqlite` 0.43.0
+
+### Community 45 - "Requirement: Borderless Window"
+Cohesion: 0.40
+Nodes (5): Requirement: Borderless Window, Scenario: Закрытие собственной кнопкой, Scenario: Изменение размера за угол, Scenario: Перемещение за верхнюю зону, Scenario: Разворот на весь экран
+
+### Community 46 - "Requirement: Equalizer Screen"
+Cohesion: 0.40
+Nodes (5): Requirement: Equalizer Screen, Scenario: Выбор пресета, Scenario: Закрытие эквалайзера, Scenario: Открытие эквалайзера, Scenario: Сохранение своего пресета
+
+### Community 47 - "Requirement: First Run And Background Scan"
+Cohesion: 0.40
+Nodes (5): Requirement: First Run And Background Scan, Scenario: Интерфейс во время сканирования, Scenario: Окончание сканирования, Scenario: Первый запуск с пустой библиотекой, Scenario: Старт сканирования
+
+### Community 48 - "Requirement: Now Playing Screen"
+Cohesion: 0.40
+Nodes (5): Requirement: Now Playing Screen, Scenario: Выбор правой колонки, Scenario: Открытие экрана «Сейчас играет», Scenario: Трек без текста, Scenario: Фон из обложки
+
+### Community 49 - "Requirement: Player Bar"
+Cohesion: 0.40
+Nodes (5): Requirement: Player Bar, Scenario: Переключение play и pause, Scenario: Перемотка полосой прогресса, Scenario: Прогресс при скрытой правой карточке, Scenario: Состав нижней панели
+
+### Community 50 - "10. Biquad EQ"
+Cohesion: 0.50
+Nodes (4): 10.1 Крейт `biquad`, 10.2 Реализовать самому — тоже нормально, 10.3 Чего нет в rodio, 10. Biquad EQ
+
+### Community 51 - "5. `rodio::Decoder` в 0.23: форматы, фичи, seek"
+Cohesion: 0.50
+Nodes (4): 5.1 Тип и конструкторы, 5.2 Поддерживаемые форматы и точные имена фич, 5.3 Поддерживает ли `Decoder` seek?, 5. `rodio::Decoder` в 0.23: форматы, фичи, seek
+
+### Community 52 - "7. `symphonia` 0.6: минимальный цикл декодирования и отличия от 0.5"
+Cohesion: 0.50
+Nodes (4): 7.1 Точные пути модулей, 7.2 Минимальный цикл (адаптировано из GETTING_STARTED, v0.6), 7.3 Отличия 0.5 → 0.6 (то, что реально меняет код), 7. `symphonia` 0.6: минимальный цикл декодирования и отличия от 0.5
+
+### Community 53 - "2. Открыть/закрыть окно в рантайме и потом выйти"
+Cohesion: 0.50
+Nodes (4): 2.1. Открыть окно, 2.2. Закрыть одно окно, не завершая процесс, 2.3. Выйти из программы полностью, 2. Открыть/закрыть окно в рантайме и потом выйти
+
+### Community 54 - "5. Рендерер: `tiny-skia` vs `wgpu`"
+Cohesion: 0.50
+Nodes (4): 5.1. Точные имена фич, 5.2. Что по умолчанию, 5.3. Работает ли прозрачность с `tiny-skia`, 5. Рендерер: `tiny-skia` vs `wgpu`
+
+### Community 55 - "7. Изображения из памяти"
+Cohesion: 0.50
+Nodes (4): 7.1. `image::Handle`, 7.2. Использование с виджетом `image`, 7.3. SVG, 7. Изображения из памяти
+
+### Community 56 - "9. Клавиатура и фокус"
+Cohesion: 0.50
+Nodes (4): 9.1. Подписка, 9.2. События и модификаторы, 9.3. Фокус `text_input`, 9. Клавиатура и фокус
+
+### Community 57 - "Cargo.toml, фичи и MSRV"
+Cohesion: 0.50
+Nodes (4): Cargo.toml, фичи и MSRV, Варианты зависимостей, Все фичи iced 0.14.0, Минимальная версия Rust
+
+### Community 58 - "Источники"
+Cohesion: 0.50
+Nodes (4): docs.rs (iced 0.14.0), GitHub (тег 0.13.0 и обсуждения), GitHub (тег 0.14.0, commit 3997291), Источники
+
+### Community 59 - "5. `lofty` 0.25.5"
+Cohesion: 0.50
+Nodes (4): 5.1. Метаданные, 5.2. Точный API чтения, 5.3. Изменения API в 0.25 относительно старых версий, 5. `lofty` 0.25.5
+
+### Community 60 - "6. `image` 0.25.10"
+Cohesion: 0.50
+Nodes (4): 6.1. Метаданные, 6.2. API, 6.3. Раздувание дефолтных фич, 6. `image` 0.25.10
+
+### Community 61 - "7. Windows-специфика"
+Cohesion: 0.50
+Nodes (4): 7.1. Перечисление аудиовыходов через cpal 0.18, 7.2. Детект чужого fullscreen-окна на Windows, 7.3. Список процессов: `sysinfo` 0.40.5, 7. Windows-специфика
+
+### Community 62 - "9. `window-vibrancy` (актуальная версия — 0.8.1, не 0.7)"
+Cohesion: 0.50
+Nodes (4): 9.1. Метаданные, 9.2. Что делает, 9.3. Работает ли с iced, 9. `window-vibrancy` (актуальная версия — 0.8.1, не 0.7)
+
+### Community 63 - "Requirement: Default Theme"
+Cohesion: 0.50
+Nodes (4): Requirement: Default Theme, Scenario: Возврат к теме по умолчанию, Scenario: Первый запуск, Scenario: Удалённый файл темы по умолчанию
+
+### Community 64 - "Requirement: Shipped Themes"
+Cohesion: 0.50
+Nodes (4): Requirement: Shipped Themes, Scenario: AMOLED-чёрная тема, Scenario: Полный список тем после установки, Scenario: Светлая тема
+
+### Community 65 - "Requirement: Theme Error Handling"
+Cohesion: 0.50
+Nodes (4): Requirement: Theme Error Handling, Scenario: Недопустимое значение параметра, Scenario: Работа после ошибки, Scenario: Синтаксическая ошибка
+
+### Community 66 - "Requirement: Theme File Model"
+Cohesion: 0.50
+Nodes (4): Requirement: Theme File Model, Scenario: Один файл — одна тема, Scenario: Отсутствие встроенного редактора, Scenario: Редактирование вне программы
+
+### Community 67 - "Requirement: Theme Reload"
+Cohesion: 0.50
+Nodes (4): Requirement: Theme Reload, Scenario: Воспроизведение при перезагрузке, Scenario: Отсутствие автоматического слежения, Scenario: Перезагрузка изменённого акцента
+
+### Community 68 - "Requirement: Library View"
+Cohesion: 0.50
+Nodes (4): Requirement: Library View, Scenario: Обновление библиотеки, Scenario: Переход на вкладку жанров, Scenario: Четыре вкладки библиотеки
+
+### Community 69 - "Requirement: Settings And Localization"
+Cohesion: 0.50
+Nodes (4): Requirement: Settings And Localization, Scenario: Возврат на русский, Scenario: Переключение на английский, Scenario: Разделы настроек
+
+### Community 70 - "Requirement: Track Table"
+Cohesion: 0.50
+Nodes (4): Requirement: Track Table, Scenario: Подсветка играющего трека, Scenario: Превью обложки в строке, Scenario: Сортировка по названию
+
+### Community 71 - "Requirement: Window Geometry And Responsive Layout"
+Cohesion: 0.50
+Nodes (4): Requirement: Window Geometry And Responsive Layout, Scenario: Возврат широкого окна, Scenario: Восстановление размера и положения, Scenario: Узкое окно
+
+### Community 72 - "2. `rodio::Player` в 0.23"
+Cohesion: 0.67
+Nodes (3): 2.1 Очерёдность, 2.2 Может ли `Player` делать seek?, 2. `rodio::Player` в 0.23
+
+### Community 73 - "8. ReplayGain / EBU R128"
+Cohesion: 0.67
+Nodes (3): 8.1 `ebur128` — рекомендую, 8.2 Прочие крейты, 8. ReplayGain / EBU R128
+
+### Community 80 - "app.rs"
+Cohesion: 0.20
+Nodes (8): App, boot(), Message, Closed, Opened, subscription(), update(), view()
+
+### Community 81 - "Производительность OPSM"
+Cohesion: 0.40
+Nodes (4): Замеры этапа 1 (каркас, 2026-12-03), Правила, которые нельзя нарушать при оптимизации, Производительность OPSM, Сборка
+
+### Community 82 - "Безопасность зависимостей (cargo audit)"
+Cohesion: 0.50
+Nodes (3): Безопасность зависимостей (cargo audit), Итог, Правила на будущее
+
+## Knowledge Gaps
+- **10 isolated node(s):** `opsm`, `Opened`, `Closed`, `Opened`, `Closed` (+5 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 546 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **8 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+
+## Suggested Questions
+_Questions this graph is uniquely positioned to answer:_
+
+- **Why does `ADDED Requirements` connect `ADDED Requirements` to `Requirement: Shipped Themes`, `Requirement: Sidebar Customization`, `Requirement: Table Customization`, `Requirement: Theme Error Handling`, `Requirement: Theme File Model`, `Requirement: Theme Reload`, `Requirement: Default Theme`, `Requirement: Background Customization`, `Requirement: Now Playing Card And Equalizer Placement`, `Requirement: Panel And Window Customization`, `Requirement: Player Bar And Typography`?**
+  _High betweenness centrality (0.006) - this node is a cross-community bridge._
+- **What connects `opsm`, `Opened`, `Closed` to the rest of the system?**
+  _10 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `probe.rs` be split into smaller, more focused modules?**
+  _Cohesion score 0.09309309309309309 - nodes in this community are weakly interconnected._
+- **Why does `ADDED Requirements` connect `ADDED Requirements` to `Requirement: Keyboard Shortcuts`, `Requirement: Main Window Zones`, `Requirement: Library View`, `Requirement: Settings And Localization`, `Requirement: Track Table`, `Requirement: Window Geometry And Responsive Layout`, `Requirement: Borderless Window`, `Requirement: Equalizer Screen`, `Requirement: First Run And Background Scan`, `Requirement: Now Playing Screen`, `Requirement: Player Bar`?**
+  _High betweenness centrality (0.005) - this node is a cross-community bridge._
+- **Should `ADDED Requirements` be split into smaller, more focused modules?**
+  _Cohesion score 0.043478260869565216 - nodes in this community are weakly interconnected._
+- **Why does `Tray` connect `tray.rs` to `probe.rs`?**
+  _High betweenness centrality (0.005) - this node is a cross-community bridge._
+- **Should `ADDED Requirements` be split into smaller, more focused modules?**
+  _Cohesion score 0.043478260869565216 - nodes in this community are weakly interconnected._
