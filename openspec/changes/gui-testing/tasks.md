@@ -36,7 +36,7 @@
 - [x] 5.8 Взвешенный шаффл не повторяет трек подряд при трёх и более треках (при двух веса важнее); решение в `docs/bugs.md`, delta-спека `smart-shuffle`, тест `cargo test shuffle_no_repeat`.
 - [x] 5.9 «Избранное» и плейлист учитывают `sidebar = right`; delta-спека `ui-shell`, тест и исправление (`cargo test sidebar_right`).
 - [x] 5.10 Хвосты RU/EN: непереведённые строки; delta-спека `ui-shell`, тест полноты словарей (`cargo test i18n_complete`).
-- [ ] 5.11 Linux: `cargo build --release` под Linux (если есть среда) или явная запись «на Linux не проверено» в `docs/status.md`; `docs/manual-checks.md` с шагами для Linux (`cargo build`).
+- [x] 5.11 Linux: `cargo build --release` под Linux (среды нет — записано «на Linux не проверено» в `docs/status.md`, шаги — в `docs/manual-checks.md`, раздел «Linux»).
 
 ## 6. Случайные действия
 
