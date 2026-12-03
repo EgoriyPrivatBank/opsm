@@ -4,7 +4,7 @@
 
 - [x] 1.1 Громкость: шаг 1 % (`slider(...).step(0.01)`), падающий тест
   `volume_slider_uses_small_step` (клик по центру ползунка даёт ~50 %, а не 0/100).
-- [ ] 1.2 Сортировка: кликабельные заголовки колонок и направление (`App.descending`,
+- [x] 1.2 Сортировка: кликабельные заголовки колонок и направление (`App.descending`,
   `Message::SortBy`), убрать кнопку «Фильтр»; тест `sort_toggles_direction` и
   `sort_headers_are_clickable`.
 - [ ] 1.3 Mute: значок и подсветка по `PlaybackState.muted`; тест `mute_button_shows_state`.

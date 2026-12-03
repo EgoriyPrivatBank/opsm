@@ -87,6 +87,7 @@ pub struct App {
     screen: Screen,
     search: String,
     sort: SortKey,
+    descending: bool,
     playback: Option<PlaybackState>,
     current: Option<Track>,
     queue: Vec<Track>,
@@ -174,6 +175,7 @@ pub enum Message {
     TabSelected(Tab),
     ScreenSelected(Screen),
     SortChanged(SortKey),
+    SortBy(SortKey),
     Refresh,
     RowPressed(usize),
     FavoritePressed(usize),
@@ -319,6 +321,7 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
         screen: Screen::Library,
         search: String::new(),
         sort: SortKey::Artist,
+        descending: false,
         playback: None,
         current: None,
         queue: Vec::new(),
@@ -624,6 +627,17 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::SortChanged(sort) => {
             app.sort = sort;
+            app.descending = false;
+            app.query_tracks();
+            Task::none()
+        }
+        Message::SortBy(sort) => {
+            if app.sort == sort {
+                app.descending = !app.descending;
+            } else {
+                app.sort = sort;
+                app.descending = false;
+            }
             app.query_tracks();
             Task::none()
         }
@@ -1113,6 +1127,7 @@ impl App {
             screen: Screen::Library,
             search: String::new(),
             sort: SortKey::Artist,
+            descending: false,
             playback: None,
             current: None,
             queue: Vec::new(),
@@ -1338,7 +1353,7 @@ impl App {
             library.tracks(TrackFilter {
                 search: self.search.clone(),
                 sort: self.sort,
-                descending: false,
+                descending: self.descending,
             });
         }
     }
@@ -2412,11 +2427,6 @@ fn library_header(app: &App) -> Element<'_, Message> {
         .padding([8, 16])
         .style(theme::ghost_button(&app.palette));
 
-    let filter = button(text(app.t(Key::Filter)).size(14))
-        .on_press(Message::SortChanged(SortKey::Title))
-        .padding([8, 16])
-        .style(theme::ghost_button(&app.palette));
-
     let status = if let Some((done, total)) = app.scan {
         text(format!("{} {done}/{total}", app.t(Key::Scanning)))
             .size(13)
@@ -2425,7 +2435,7 @@ fn library_header(app: &App) -> Element<'_, Message> {
         text("").size(13)
     };
 
-    row![title, space::horizontal(), status, refresh, filter]
+    row![title, space::horizontal(), status, refresh]
         .spacing(10)
         .align_y(Alignment::Center)
         .into()
@@ -2502,42 +2512,80 @@ enum ListKind {
     Queue,
 }
 
-fn track_table<'a>(app: &'a App, tracks: &'a [Track], kind: ListKind) -> Element<'a, Message> {
-    let mut header = row![
-        text(app.t(Key::TrackTitle))
-            .size(13)
-            .color(app.palette.muted)
+fn sort_header<'a>(
+    app: &'a App,
+    sortable: bool,
+    key: SortKey,
+    id: &'static str,
+    label: &str,
+    width: Length,
+) -> Element<'a, Message> {
+    let mut label = label.to_owned();
+    if sortable && app.sort == key {
+        label.push_str(if app.descending { " ↓" } else { " ↑" });
+    }
+
+    if !sortable {
+        return container(text(label).size(13).color(app.palette.muted))
+            .width(width)
+            .into();
+    }
+
+    container(
+        button(text(label).size(13).color(app.palette.muted))
+            .on_press(Message::SortBy(key))
+            .padding(0)
             .width(Fill)
-    ];
+            .style(theme::ghost_button(&app.palette)),
+    )
+    .id(Id::new(id))
+    .width(width)
+    .into()
+}
+
+fn track_table<'a>(app: &'a App, tracks: &'a [Track], kind: ListKind) -> Element<'a, Message> {
+    let sortable = kind == ListKind::Library;
+    let mut header = row![sort_header(
+        app,
+        sortable,
+        SortKey::Title,
+        "sort-title",
+        app.t(Key::TrackTitle),
+        Fill,
+    )];
 
     if has_column(app, "artist") {
-        header = header.push(
-            text(app.t(Key::Artist))
-                .size(13)
-                .color(app.palette.muted)
-                .width(Length::Fixed(160.0)),
-        );
+        header = header.push(sort_header(
+            app,
+            sortable,
+            SortKey::Artist,
+            "sort-artist",
+            app.t(Key::Artist),
+            Length::Fixed(160.0),
+        ));
     }
 
     if has_column(app, "album") {
-        header = header.push(
-            text(app.t(Key::Album))
-                .size(13)
-                .color(app.palette.muted)
-                .width(Length::Fixed(200.0)),
-        );
+        header = header.push(sort_header(
+            app,
+            sortable,
+            SortKey::Album,
+            "sort-album",
+            app.t(Key::Album),
+            Length::Fixed(200.0),
+        ));
     }
 
     if has_column(app, "duration") {
-        header = header.push(
-            text(app.t(Key::Duration))
-                .size(13)
-                .color(app.palette.muted)
-                .width(Length::Fixed(70.0)),
-        );
+        header = header.push(sort_header(
+            app,
+            sortable,
+            SortKey::Duration,
+            "sort-duration",
+            app.t(Key::Duration),
+            Length::Fixed(70.0),
+        ));
     }
-
-    header = header.push(text("").size(13).width(Length::Fixed(210.0)));
 
     let header = header.spacing(10).padding([0, 10]);
 
@@ -3888,6 +3936,41 @@ mod tests {
         assert!(
             (0.3..=0.7).contains(&value),
             "a click in the middle of the slider must give about 50 %, not {value}"
+        );
+    }
+
+    #[test]
+    fn sort_toggles_direction() {
+        let mut app = App::for_tests();
+
+        let _ = update(&mut app, Message::SortBy(SortKey::Title));
+        assert_eq!(app.sort, SortKey::Title);
+        assert!(!app.descending, "the first click must sort ascending");
+
+        let _ = update(&mut app, Message::SortBy(SortKey::Title));
+        assert!(app.descending, "a second click must reverse the direction");
+
+        let _ = update(&mut app, Message::SortBy(SortKey::Artist));
+        assert_eq!(app.sort, SortKey::Artist);
+        assert!(!app.descending, "another column starts ascending");
+    }
+
+    #[test]
+    fn sort_headers_are_clickable() {
+        let app = App::for_tests();
+        let window = window::Id::unique();
+
+        let mut simulator = iced_test::Simulator::new(view(&app, window));
+        simulator
+            .click(iced_test::selector::id("sort-artist"))
+            .expect("the artist header must be clickable");
+
+        let messages: Vec<Message> = simulator.into_messages().collect();
+        assert!(
+            messages
+                .iter()
+                .any(|message| matches!(message, Message::SortBy(SortKey::Artist))),
+            "the header must ask for artist sorting, got {messages:?}"
         );
     }
 }
