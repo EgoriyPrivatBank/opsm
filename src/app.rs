@@ -72,6 +72,7 @@ pub struct App {
     library: Option<Library>,
     engine: Option<Engine>,
     settings: Settings,
+    persist: bool,
     lang: Lang,
     palette: Palette,
     theme: Theme,
@@ -303,6 +304,7 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
         library,
         engine: Some(engine),
         settings,
+        persist: true,
         lang,
         palette,
         theme,
@@ -686,7 +688,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::VolumeChanged(value) => {
             app.settings.volume = value.clamp(0.0, 1.0);
             app.send(Command::SetVolume(app.settings.volume));
-            settings::save(&app.settings);
+            app.save_settings();
             Task::none()
         }
         Message::Shuffle => {
@@ -715,7 +717,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::FolderPicked(Some(folder)) => {
             if !app.settings.folders.contains(&folder) {
                 app.settings.folders.push(folder);
-                settings::save(&app.settings);
+                app.save_settings();
             }
 
             app.onboarding = false;
@@ -823,7 +825,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             } else {
                 String::from("exclude")
             };
-            settings::save(&app.settings);
+            app.save_settings();
             app.send(Command::SetExcludeDisliked(
                 app.settings.dislike_mode == "exclude",
             ));
@@ -831,7 +833,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::EqToggle => {
             app.settings.eq_enabled = !app.settings.eq_enabled;
-            settings::save(&app.settings);
+            app.save_settings();
             app.send(Command::SetEq {
                 enabled: app.settings.eq_enabled,
                 gains: app.settings.eq_array(),
@@ -842,7 +844,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             if index < 10 {
                 app.settings.eq_gains.resize(10, 0.0);
                 app.settings.eq_gains[index] = gain.clamp(-12.0, 12.0);
-                settings::save(&app.settings);
+                app.save_settings();
                 app.send(Command::SetEq {
                     enabled: app.settings.eq_enabled,
                     gains: app.settings.eq_array(),
@@ -863,7 +865,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
 
             if let Some(gains) = gains {
                 app.settings.eq_gains = gains.to_vec();
-                settings::save(&app.settings);
+                app.save_settings();
                 app.send(Command::SetEq {
                     enabled: app.settings.eq_enabled,
                     gains,
@@ -883,7 +885,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     .eq_presets
                     .insert(name, app.settings.eq_gains.clone());
                 app.eq_name.clear();
-                settings::save(&app.settings);
+                app.save_settings();
             }
             Task::none()
         }
@@ -944,7 +946,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 Lang::En => Lang::Ru,
             };
             app.settings.language = String::from(app.lang.code());
-            settings::save(&app.settings);
+            app.save_settings();
 
             if let Some(tray) = &app.tray {
                 tray.set_language(app.lang);
@@ -954,7 +956,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::ToggleHotkeys => {
             app.settings.hotkeys = !app.settings.hotkeys;
-            settings::save(&app.settings);
+            app.save_settings();
             Task::none()
         }
         Message::CrossfadeChanged(value) => {
@@ -962,7 +964,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 .round()
                 .clamp(0.0, settings::MAX_CROSSFADE_SECS as f32)
                 as u32;
-            settings::save(&app.settings);
+            app.save_settings();
             app.send(Command::SetCrossfade(Duration::from_secs(
                 app.settings.crossfade_secs as u64,
             )));
@@ -970,7 +972,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::ToggleTray => {
             app.settings.tray_on_minimize = !app.settings.tray_on_minimize;
-            settings::save(&app.settings);
+            app.save_settings();
             Task::none()
         }
         Message::ToggleGameMode => {
@@ -982,18 +984,18 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::WhiteListChanged(value) => {
             app.settings.game_white_list = settings::parse_process_list(&value);
             app.white_list_text = value;
-            settings::save(&app.settings);
+            app.save_settings();
             Task::none()
         }
         Message::BlackListChanged(value) => {
             app.settings.game_black_list = settings::parse_process_list(&value);
             app.black_list_text = value;
-            settings::save(&app.settings);
+            app.save_settings();
             Task::none()
         }
         Message::ToggleNotifications => {
             app.settings.notifications = !app.settings.notifications;
-            settings::save(&app.settings);
+            app.save_settings();
             Task::none()
         }
         Message::ThemeSelected(choice) => {
@@ -1096,6 +1098,7 @@ impl App {
             library: None,
             engine: None,
             settings,
+            persist: false,
             lang,
             palette,
             theme: theme::iced_theme(&palette),
@@ -1156,6 +1159,12 @@ impl App {
         }
     }
 
+    fn save_settings(&self) {
+        if self.persist {
+            settings::save(&self.settings);
+        }
+    }
+
     fn send(&self, command: Command) {
         if let Some(engine) = &self.engine {
             engine.send(command);
@@ -1176,7 +1185,7 @@ impl App {
         self.layout = file.layout.clone();
         self.player_bar = file.player_bar.clone();
         self.settings.theme = id.to_owned();
-        settings::save(&self.settings);
+        self.save_settings();
         self.theme_choices = theme::load_choices(&directory);
         self.theme_choice = self
             .theme_choices
@@ -1705,7 +1714,7 @@ impl App {
                 };
                 self.settings.volume = (self.settings.volume + delta).clamp(0.0, 1.0);
                 self.send(Command::SetVolume(self.settings.volume));
-                settings::save(&self.settings);
+                self.save_settings();
             }
             Key::Character(character) => {
                 let lower = character.to_lowercase();
@@ -1784,7 +1793,7 @@ impl App {
         match close.request {
             CloseRequest::Quit => self.exit(),
             CloseRequest::ToTray => {
-                settings::save(&self.settings);
+                self.save_settings();
                 self.window = None;
                 self.tray_mode = true;
                 window::close(close.id)
@@ -1793,7 +1802,7 @@ impl App {
     }
 
     fn exit(&mut self) -> Task<Message> {
-        settings::save(&self.settings);
+        self.save_settings();
         self.library = None;
         self.engine = None;
         self.tray = None;
@@ -3722,6 +3731,113 @@ mod tests {
         assert!(!should_collapse_to_tray(false, true, false));
         assert!(!should_collapse_to_tray(true, false, false));
         assert!(!should_collapse_to_tray(true, true, true));
+    }
+
+    #[test]
+    fn fuzz_actions() {
+        let mut app = App::for_tests();
+        app.tracks = (0..3)
+            .map(|index| Track {
+                id: index,
+                path: format!("/music/track-{index}.mp3"),
+                title: format!("Track {index}"),
+                artist: String::from("Band"),
+                album: String::from("Album"),
+                genre: String::from("Rock"),
+                year: Some(2020),
+                duration_ms: 180_000,
+                added_at: 1,
+                cover_kind: String::from("none"),
+                cover_ref: None,
+                weight: 1.0,
+                favorite: false,
+                disliked: false,
+                lyrics_path: None,
+                replay_gain: None,
+                replay_peak: None,
+                replay_checked: false,
+                missing: false,
+            })
+            .collect();
+
+        let mut seed = 0x0DDB_1A5E_u64;
+
+        for step in 0..2000 {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let pick = (seed >> 33) as usize % 14;
+
+            let message = match pick {
+                0 => Message::PlayPause,
+                1 => Message::Next,
+                2 => Message::Previous,
+                3 => Message::SeekChanged((seed % 300) as f32),
+                4 => Message::SeekCommit,
+                5 => Message::VolumeChanged((seed % 200) as f32 / 100.0 - 0.5),
+                6 => Message::Shuffle,
+                7 => Message::CycleRepeat,
+                8 => Message::ScreenSelected(match seed % 6 {
+                    0 => Screen::Library,
+                    1 => Screen::Favorites,
+                    2 => Screen::Playlist(1),
+                    3 => Screen::NowPlaying,
+                    4 => Screen::Queue,
+                    _ => Screen::Settings,
+                }),
+                9 => Message::SearchChanged(format!("query {}", seed % 10)),
+                10 => Message::ToggleMute,
+                11 => Message::SortChanged(match seed % 7 {
+                    0 => SortKey::Title,
+                    1 => SortKey::Artist,
+                    2 => SortKey::Album,
+                    3 => SortKey::Genre,
+                    4 => SortKey::Year,
+                    5 => SortKey::Duration,
+                    _ => SortKey::AddedAt,
+                }),
+                12 => Message::TabSelected(match seed % 4 {
+                    0 => Tab::All,
+                    1 => Tab::Albums,
+                    2 => Tab::Artists,
+                    _ => Tab::Genres,
+                }),
+                _ => Message::QueuePressed((seed % 8) as usize),
+            };
+
+            let _task = update(&mut app, message);
+
+            assert!(
+                (0.0..=1.0).contains(&app.settings.volume),
+                "step {step}: volume left the range: {}",
+                app.settings.volume
+            );
+            assert!(
+                app.settings.crossfade_secs <= settings::MAX_CROSSFADE_SECS,
+                "step {step}: crossfade left the range: {}",
+                app.settings.crossfade_secs
+            );
+            if let Some(playback) = &app.playback {
+                assert!(
+                    (0.0..=1.0).contains(&playback.volume),
+                    "step {step}: playback volume left the range: {}",
+                    playback.volume
+                );
+                if let Some(index) = playback.index {
+                    assert!(
+                        index < playback.queue_len.max(1),
+                        "step {step}: queue index {index} outside {}",
+                        playback.queue_len
+                    );
+                }
+                if playback.playing {
+                    assert!(
+                        app.current.is_some(),
+                        "step {step}: playing without a track"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "src/app.rs": {
-    "mtime": 1796322699.9520288,
-    "seen": 1796322845.5496948,
-    "ast_hash": "9334c57332b634d9e410ced68494e178",
+    "mtime": 1796323038.100096,
+    "seen": 1796323185.6370537,
+    "ast_hash": "5d330e2c850c6aa9f5fd983aa507c4e9",
     "semantic_hash": ""
   },
   "src/audio/crossfade.rs": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "docs/status.md": {
-    "mtime": 1796322875.7882938,
-    "seen": 1796322884.8019803,
-    "ast_hash": "0424ca998e7fb151eea19482875d6840",
+    "mtime": 1796323178.124751,
+    "seen": 1796323185.6371365,
+    "ast_hash": "71e8d8f0539df7b6f92a8c117a4bbec6",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-03-stage5-playlists-weights-lyrics/design.md": {
@@ -762,9 +762,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/tasks.md": {
-    "mtime": 1796322878.5820923,
-    "seen": 1796322884.8020782,
-    "ast_hash": "918439c7882f03a8f6d724f11576ad54",
+    "mtime": 1796323155.5720198,
+    "seen": 1796323185.637215,
+    "ast_hash": "0249aa246af29d86efa624b77448443e",
     "semantic_hash": ""
   },
   "docs/bugs.md": {
@@ -819,6 +819,12 @@
     "mtime": 1796322830.6812594,
     "seen": 1796322845.5498786,
     "ast_hash": "3b7ef930a6127062bd618f91718610ac",
+    "semantic_hash": ""
+  },
+  "tests/test_data.rs": {
+    "mtime": 1796323038.1621518,
+    "seen": 1796323185.6371152,
+    "ast_hash": "f9b80b9bd0b56dfd9833708207a0a4c1",
     "semantic_hash": ""
   }
 }
