@@ -1867,81 +1867,107 @@ fn library_view(app: &App) -> Element<'_, Message> {
     with_sidebar(app, main.into())
 }
 
+fn nav_glyph(label: Key) -> &'static str {
+    match label {
+        Key::Library => "♪",
+        Key::Queue => "≡",
+        Key::Settings => "⚙",
+        Key::Favorites => "♥",
+        _ => "•",
+    }
+}
+
 fn sidebar(app: &App) -> Element<'_, Message> {
+    let icons = app.layout.sidebar_mode == "icons";
+
     let nav = |label: Key, screen: Screen| -> Element<'_, Message> {
         let active = app.screen == screen;
-        button(text(app.t(label)).size(15))
+        let content = if icons {
+            text(nav_glyph(label)).size(16)
+        } else {
+            text(app.t(label)).size(15)
+        };
+
+        button(content)
             .on_press(Message::ScreenSelected(screen))
-            .padding([10, 14])
+            .padding(if icons { [10, 10] } else { [10, 14] })
             .width(Fill)
             .style(theme::tab(&app.palette, active))
             .into()
     };
 
     let count = format!("{} {}", app.tracks.len(), app.t(Key::Tracks));
+    let mut items = column![].spacing(8).width(Fill).height(Fill);
 
-    let mut playlists = column![
-        text(app.t(Key::Playlists))
-            .size(13)
-            .color(app.palette.muted)
-    ]
-    .spacing(4);
-
-    for playlist in &app.playlists {
-        playlists = playlists.push(
-            button(text(format!("{} ({})", playlist.name, playlist.tracks)).size(13))
-                .on_press(Message::OpenPlaylist(playlist.id))
-                .padding([6, 10])
-                .width(Fill)
-                .style(theme::tab(
-                    &app.palette,
-                    app.active_playlist == Some(playlist.id),
-                )),
-        );
+    if !icons {
+        items = items.push(text("OPSM").size(26));
+        items = items.push(space::vertical().height(18));
     }
 
-    playlists = playlists.push(
-        text_input(app.t(Key::NewPlaylist), &app.new_playlist)
-            .on_input(Message::NewPlaylistName)
-            .on_submit(Message::CreatePlaylist)
-            .padding(8)
-            .style(theme::search(&app.palette)),
-    );
-
-    playlists = playlists.push(
-        button(text(app.t(Key::Create)).size(13))
-            .on_press(Message::CreatePlaylist)
-            .padding([6, 10])
-            .width(Fill)
-            .style(theme::ghost_button(&app.palette)),
-    );
-
-    container(
-        column![
-            text("OPSM").size(26),
-            space::vertical().height(18),
-            nav(Key::Library, Screen::Library),
-            button(text(app.t(Key::Favorites)).size(15))
-                .on_press(Message::OpenFavorites)
-                .padding([10, 14])
-                .width(Fill)
-                .style(theme::tab(&app.palette, app.screen == Screen::Favorites)),
-            nav(Key::Queue, Screen::Queue),
-            nav(Key::Settings, Screen::Settings),
-            space::vertical().height(8),
-            playlists,
-            space::vertical(),
-            text(count).size(13).color(app.palette.muted),
-        ]
-        .spacing(8)
+    items = items.push(nav(Key::Library, Screen::Library));
+    items = items.push(
+        button(if icons {
+            text(nav_glyph(Key::Favorites)).size(16)
+        } else {
+            text(app.t(Key::Favorites)).size(15)
+        })
+        .on_press(Message::OpenFavorites)
+        .padding(if icons { [10, 10] } else { [10, 14] })
         .width(Fill)
-        .height(Fill),
-    )
-    .width(215)
-    .height(Fill)
-    .padding(16)
-    .style(theme::panel(&app.palette))
-    .into()
+        .style(theme::tab(&app.palette, app.screen == Screen::Favorites)),
+    );
+    items = items.push(nav(Key::Queue, Screen::Queue));
+    items = items.push(nav(Key::Settings, Screen::Settings));
+
+    if !icons {
+        let mut playlists = column![
+            text(app.t(Key::Playlists))
+                .size(13)
+                .color(app.palette.muted)
+        ]
+        .spacing(4);
+
+        for playlist in &app.playlists {
+            playlists = playlists.push(
+                button(text(format!("{} ({})", playlist.name, playlist.tracks)).size(13))
+                    .on_press(Message::OpenPlaylist(playlist.id))
+                    .padding([6, 10])
+                    .width(Fill)
+                    .style(theme::tab(
+                        &app.palette,
+                        app.active_playlist == Some(playlist.id),
+                    )),
+            );
+        }
+
+        playlists = playlists.push(
+            text_input(app.t(Key::NewPlaylist), &app.new_playlist)
+                .on_input(Message::NewPlaylistName)
+                .on_submit(Message::CreatePlaylist)
+                .padding(8)
+                .style(theme::search(&app.palette)),
+        );
+
+        playlists = playlists.push(
+            button(text(app.t(Key::Create)).size(13))
+                .on_press(Message::CreatePlaylist)
+                .padding([6, 10])
+                .width(Fill)
+                .style(theme::ghost_button(&app.palette)),
+        );
+
+        items = items.push(space::vertical().height(8));
+        items = items.push(playlists);
+        items = items.push(space::vertical());
+        items = items.push(text(count).size(13).color(app.palette.muted));
+    }
+
+    container(items)
+        .width(if icons { 72.0 } else { 215.0 })
+        .height(Fill)
+        .padding(if icons { 10 } else { 16 })
+        .style(theme::panel(&app.palette))
+        .into()
 }
 
 fn favorites_view(app: &App) -> Element<'_, Message> {
@@ -2192,6 +2218,13 @@ fn track_row<'a>(
                 .unwrap_or(false)
         });
 
+    let (cover_size, title_size, meta_size, row_gap, row_padding) =
+        match app.layout.density.as_str() {
+            "compact" => (28.0, 13.0, 11.0, 1.0, 4),
+            "large" => (52.0, 17.0, 14.0, 4.0, 12),
+            _ => (40.0, 15.0, 13.0, 2.0, 8),
+        };
+
     let duration = format_duration(track.duration_ms);
     let title = if track.missing {
         track.path.rsplit(['\\', '/']).next().unwrap_or(&track.path)
@@ -2259,10 +2292,10 @@ fn track_row<'a>(
     }
 
     let line = row![
-        cover(app, track, 40.0),
-        text(title).size(15).width(Fill),
+        cover(app, track, cover_size),
+        text(title).size(title_size).width(Fill),
         text(artist)
-            .size(13)
+            .size(meta_size)
             .color(app.palette.muted)
             .width(Length::Fixed(160.0)),
         text(if track.album.is_empty() {
@@ -2270,11 +2303,11 @@ fn track_row<'a>(
         } else {
             &track.album
         })
-        .size(13)
+        .size(meta_size)
         .color(app.palette.muted)
         .width(Length::Fixed(200.0)),
         text(duration)
-            .size(13)
+            .size(meta_size)
             .color(app.palette.muted)
             .width(Length::Fixed(70.0)),
     ]
@@ -2292,11 +2325,11 @@ fn track_row<'a>(
             .spacing(4)
             .align_y(Alignment::Center),
     ]
-    .spacing(2)
+    .spacing(row_gap)
     .width(Fill);
 
     container(body)
-        .padding(8)
+        .padding(row_padding)
         .width(Fill)
         .style(theme::row(&app.palette, playing))
         .into()
