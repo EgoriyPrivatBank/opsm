@@ -118,6 +118,40 @@ fn scans_nested_folders_skips_broken_and_removes_deleted() {
 }
 
 #[test]
+fn scan_pauses_and_resumes_after_game_mode() {
+    let directory = temp_dir("pause");
+
+    for index in 0..40 {
+        write_wav(
+            &directory.join(format!("track-{index:02}.wav")),
+            400.0 + index as f32,
+        );
+    }
+
+    let library = Library::open(&directory.join("library.db"), &directory.join("covers"))
+        .expect("open library");
+
+    library.set_scan_paused(true);
+    library.scan(vec![directory.clone()]);
+
+    std::thread::sleep(Duration::from_millis(700));
+
+    let early = library.events().try_recv();
+    assert!(
+        !matches!(early, Ok(LibraryEvent::ScanFinished { .. })),
+        "scan finished while paused"
+    );
+
+    library.set_scan_paused(false);
+    let (added, removed, errors) = wait_finished(library.events());
+    assert_eq!(added, 40);
+    assert_eq!(removed, 0);
+    assert_eq!(errors, 0);
+
+    let _ = std::fs::remove_dir_all(directory);
+}
+
+#[test]
 fn picks_sidecar_cover_from_track_folder() {
     let directory = temp_dir("cover");
     write_wav(&directory.join("song.wav"), 440.0);

@@ -204,6 +204,7 @@ pub struct Library {
     events: Receiver<LibraryEvent>,
     covers: covers::CoverStore,
     scan_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    scan_pause: std::sync::Arc<std::sync::atomic::AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -230,6 +231,7 @@ impl Library {
             events,
             covers: covers::CoverStore::new(covers_dir),
             scan_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            scan_pause: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             thread: Some(thread),
         })
     }
@@ -243,7 +245,14 @@ impl Library {
             self.commands.clone(),
             self.covers.path(),
             self.scan_cancel.clone(),
+            self.scan_pause.clone(),
         );
+    }
+
+    /// Game mode holds the scan between files and resumes it afterwards.
+    pub fn set_scan_paused(&self, paused: bool) {
+        self.scan_pause
+            .store(paused, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub fn cancel_scan(&self) {

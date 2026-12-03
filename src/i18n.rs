@@ -91,6 +91,8 @@ pub enum Key {
     EqBypass,
     Crossfade,
     MinimizeToTray,
+    WhiteList,
+    BlackList,
 }
 
 pub fn text(lang: Lang, key: Key) -> &'static str {
@@ -168,6 +170,8 @@ fn ru(key: Key) -> &'static str {
         Key::EqBypass => "Вкл/выкл",
         Key::Crossfade => "Кроссфейд",
         Key::MinimizeToTray => "Сворачивать в трей",
+        Key::WhiteList => "Белый список игр (через запятую)",
+        Key::BlackList => "Чёрный список игр (через запятую)",
     }
 }
 
@@ -239,5 +243,7 @@ fn en(key: Key) -> &'static str {
         Key::EqBypass => "On/off",
         Key::Crossfade => "Crossfade",
         Key::MinimizeToTray => "Minimize to tray",
+        Key::WhiteList => "Game whitelist (comma-separated)",
+        Key::BlackList => "Game blacklist (comma-separated)",
     }
 }

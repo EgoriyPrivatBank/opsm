@@ -1,7 +1,7 @@
 //! OPSM window: layout, playback wiring, library views.
 
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use iced::widget::{
     Id, Stack, button, column, container, image, mouse_area, pick_list, row, scrollable, slider,
@@ -23,6 +23,7 @@ use crate::library::{
 use crate::lyrics::{self, LyricsDoc};
 use crate::paths;
 use crate::settings::{self, Settings};
+use crate::system::game_mode;
 use crate::system::tray;
 use crate::system::{TrayCommand, tray_menu_title};
 use crate::theme::{self, Palette};
@@ -99,6 +100,12 @@ pub struct App {
     pending_seek: Option<f32>,
     tray: Option<tray::Tray>,
     tray_mode: bool,
+    game_mode: bool,
+    game_detected: bool,
+    game_manual: Option<bool>,
+    last_game_check: Instant,
+    white_list_text: String,
+    black_list_text: String,
 }
 
 #[derive(Debug, Clone)]
@@ -150,6 +157,9 @@ pub enum Message {
     ToggleHotkeys,
     CrossfadeChanged(f32),
     ToggleTray,
+    ToggleGameMode,
+    WhiteListChanged(String),
+    BlackListChanged(String),
     ToggleEq,
     ToggleMute,
     DismissError,
@@ -190,6 +200,8 @@ fn boot() -> (App, Task<Message>) {
     )));
 
     let onboarding = settings.folders.is_empty();
+    let white_list_text = settings.game_white_list.join(", ");
+    let black_list_text = settings.game_black_list.join(", ");
     let tray = tray::spawn();
     let mut app = App {
         library,
@@ -233,6 +245,12 @@ fn boot() -> (App, Task<Message>) {
         pending_seek: None,
         tray,
         tray_mode: false,
+        game_mode: false,
+        game_detected: false,
+        game_manual: None,
+        last_game_check: Instant::now(),
+        white_list_text,
+        black_list_text,
     };
 
     if let Some(library) = &app.library {
@@ -289,6 +307,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::Pump => {
             app.drain_events();
+            app.check_game_mode();
 
             let mut commands = Vec::new();
 
@@ -697,6 +716,24 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             settings::save(&app.settings);
             Task::none()
         }
+        Message::ToggleGameMode => {
+            let enabled = !app.game_mode;
+            app.game_manual = Some(enabled);
+            app.apply_game_mode(enabled);
+            Task::none()
+        }
+        Message::WhiteListChanged(value) => {
+            app.settings.game_white_list = settings::parse_process_list(&value);
+            app.white_list_text = value;
+            settings::save(&app.settings);
+            Task::none()
+        }
+        Message::BlackListChanged(value) => {
+            app.settings.game_black_list = settings::parse_process_list(&value);
+            app.black_list_text = value;
+            settings::save(&app.settings);
+            Task::none()
+        }
         Message::ToggleEq => {
             app.eq_open = !app.eq_open;
             Task::none()
@@ -778,6 +815,46 @@ impl App {
             .map(|track| tray_menu_title(&track.title, &track.artist))
             .unwrap_or_else(|| String::from("—"));
         tray.set_title(title);
+    }
+
+    /// Polls the foreground window every couple of seconds; the button
+    /// overrides the result until the detected state changes.
+    fn check_game_mode(&mut self) {
+        if self.last_game_check.elapsed() < Duration::from_secs(2) {
+            return;
+        }
+
+        self.last_game_check = Instant::now();
+        let detected = game_mode::foreground().is_some_and(|foreground| {
+            game_mode::is_game(
+                &foreground.process,
+                foreground.fullscreen,
+                &self.settings.game_white_list,
+                &self.settings.game_black_list,
+            )
+        });
+
+        if detected != self.game_detected {
+            self.game_detected = detected;
+            self.game_manual = None;
+        }
+
+        let enabled = self.game_manual.unwrap_or(detected);
+        self.apply_game_mode(enabled);
+    }
+
+    fn apply_game_mode(&mut self, enabled: bool) {
+        if self.game_mode == enabled {
+            return;
+        }
+
+        self.game_mode = enabled;
+        log::info!("game mode: {}", if enabled { "on" } else { "off" });
+        self.send(Command::SetGameMode(enabled));
+
+        if let Some(library) = &self.library {
+            library.set_scan_paused(enabled);
+        }
     }
 
     fn query_tracks(&self) {
@@ -1169,7 +1246,7 @@ fn subscription(app: &App) -> Subscription<Message> {
         subscriptions.push(iced::keyboard::listen().map(Message::Key));
     }
 
-    if app.screen == Screen::NowPlaying && app.window.is_some() {
+    if app.screen == Screen::NowPlaying && app.window.is_some() && !app.game_mode {
         subscriptions.push(iced::time::every(Duration::from_millis(33)).map(|_| Message::Spectrum));
     }
 
@@ -2054,7 +2131,7 @@ fn player_bar(app: &App) -> Element<'_, Message> {
                 repeat_button(app, repeat),
                 toggle_button(app, "🎚", Message::ToggleEq, app.eq_open),
                 transport_button(app, "📝", Message::OpenNowPlaying),
-                transport_button(app, "🎮", Message::Pump),
+                toggle_button(app, "🎮", Message::ToggleGameMode, app.game_mode),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
@@ -2179,31 +2256,42 @@ fn onboarding_view(app: &App) -> Element<'_, Message> {
 }
 
 fn now_playing_view(app: &App) -> Element<'_, Message> {
-    let mut bars = row![].spacing(4).align_y(Alignment::End).height(Fill);
+    let visualizer: Element<'_, Message> = if app.game_mode {
+        container(text(app.t(Key::GameMode)).size(16).color(app.palette.muted))
+            .width(Fill)
+            .height(Fill)
+            .center_x(Fill)
+            .center_y(Fill)
+            .style(theme::panel(&app.palette))
+            .into()
+    } else {
+        let mut bars = row![].spacing(4).align_y(Alignment::End).height(Fill);
 
-    for level in app.spectrum {
-        let height = 8.0 + level * 220.0;
+        for level in app.spectrum {
+            let height = 8.0 + level * 220.0;
 
-        bars = bars.push(
-            container(text(""))
-                .width(Fill)
-                .height(Length::Fixed(height))
-                .style(|_theme| container::Style {
-                    background: Some(Background::Color(app.palette.accent)),
-                    border: Border {
-                        radius: 4.0.into(),
-                        ..Border::default()
-                    },
-                    ..container::Style::default()
-                }),
-        );
-    }
+            bars = bars.push(
+                container(text(""))
+                    .width(Fill)
+                    .height(Length::Fixed(height))
+                    .style(|_theme| container::Style {
+                        background: Some(Background::Color(app.palette.accent)),
+                        border: Border {
+                            radius: 4.0.into(),
+                            ..Border::default()
+                        },
+                        ..container::Style::default()
+                    }),
+            );
+        }
 
-    let visualizer = container(bars)
-        .width(Fill)
-        .height(Fill)
-        .padding(24)
-        .style(theme::panel(&app.palette));
+        container(bars)
+            .width(Fill)
+            .height(Fill)
+            .padding(24)
+            .style(theme::panel(&app.palette))
+            .into()
+    };
 
     let main = column![
         text(app.t(Key::NowPlaying)).size(38),
@@ -2368,6 +2456,14 @@ fn settings_view(app: &App) -> Element<'_, Message> {
     .padding([8, 16])
     .style(theme::ghost_button(&app.palette));
 
+    let white_list = text_input(app.t(Key::WhiteList), &app.white_list_text)
+        .on_input(Message::WhiteListChanged)
+        .padding(8);
+
+    let black_list = text_input(app.t(Key::BlackList), &app.black_list_text)
+        .on_input(Message::BlackListChanged)
+        .padding(8);
+
     let dislike = button(text(format!(
         "{}: {}",
         app.t(Key::DislikeMode),
@@ -2403,6 +2499,8 @@ fn settings_view(app: &App) -> Element<'_, Message> {
             hotkeys,
             crossfade,
             tray,
+            white_list,
+            black_list,
             dislike,
             folders,
             add,

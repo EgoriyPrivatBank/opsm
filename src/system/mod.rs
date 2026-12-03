@@ -3,6 +3,8 @@
 #[cfg(windows)]
 pub mod tray;
 
+pub mod game_mode;
+
 /// Tray menu commands and icon clicks forwarded to the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayCommand {

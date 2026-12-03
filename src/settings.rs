@@ -26,6 +26,21 @@ pub struct Settings {
     pub crossfade_secs: u32,
     /// Minimizing the window sends the player to the tray by default.
     pub tray_on_minimize: bool,
+    /// Programs that always switch the player into game mode.
+    #[serde(default)]
+    pub game_white_list: Vec<String>,
+    /// Programs that never switch the player into game mode.
+    #[serde(default)]
+    pub game_black_list: Vec<String>,
+}
+
+/// Splits a comma-separated list of process names typed in the settings.
+pub fn parse_process_list(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 impl Default for Settings {
@@ -41,6 +56,8 @@ impl Default for Settings {
             eq_presets: BTreeMap::new(),
             crossfade_secs: MAX_CROSSFADE_SECS,
             tray_on_minimize: true,
+            game_white_list: Vec::new(),
+            game_black_list: Vec::new(),
         }
     }
 }
@@ -92,5 +109,19 @@ pub fn save(settings: &Settings) {
             }
         }
         Err(error) => log::warn!("settings: cannot serialize: {error}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn process_list_ignores_blanks_and_spaces() {
+        assert_eq!(
+            parse_process_list("chrome.exe, Firefox ,, game"),
+            vec!["chrome.exe", "Firefox", "game"]
+        );
+        assert!(parse_process_list("  ").is_empty());
     }
 }

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
+use std::time::Duration;
 
 use crossbeam_channel::Sender;
 
@@ -20,12 +21,13 @@ pub fn spawn(
     commands: Sender<DbCommand>,
     covers: &Path,
     cancel: Arc<AtomicBool>,
+    pause: Arc<AtomicBool>,
 ) {
     let covers = covers.to_path_buf();
 
     let _ = thread::Builder::new()
         .name(String::from("opsm-scan"))
-        .spawn(move || scan(roots, commands, covers, cancel));
+        .spawn(move || scan(roots, commands, covers, cancel, pause));
 }
 
 fn scan(
@@ -33,6 +35,7 @@ fn scan(
     commands: Sender<DbCommand>,
     covers_dir: PathBuf,
     cancel: Arc<AtomicBool>,
+    pause: Arc<AtomicBool>,
 ) {
     let covers = CoverStore::new(&covers_dir);
     let mut files = Vec::new();
@@ -60,6 +63,15 @@ fn scan(
     let mut failed = Vec::new();
 
     for path in files {
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+
+        // Game mode holds the scan between files; it resumes where it stopped.
+        while pause.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) {
+            thread::sleep(Duration::from_millis(100));
+        }
+
         if cancel.load(Ordering::Relaxed) {
             break;
         }

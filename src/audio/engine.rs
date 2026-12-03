@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -53,6 +54,8 @@ pub enum Command {
         gains: [f32; 10],
     },
     SetCrossfade(Duration),
+    /// Game mode pauses background ReplayGain analysis.
+    SetGameMode(bool),
     SetReplayGain {
         path: PathBuf,
         gain: f32,
@@ -109,11 +112,21 @@ impl Engine {
         let (event_sender, events) = crossbeam_channel::unbounded();
         let eq = EqShared::new(&EqSettings::default());
         let spectrum = Spectrum::new();
+        let paused = Arc::new(AtomicBool::new(false));
 
-        let (thread_eq, thread_spectrum) = (eq.clone(), spectrum.clone());
+        let (thread_eq, thread_spectrum, thread_paused) =
+            (eq.clone(), spectrum.clone(), paused.clone());
         let handle = thread::Builder::new()
             .name(String::from("opsm-audio"))
-            .spawn(move || run(command_receiver, event_sender, thread_eq, thread_spectrum))
+            .spawn(move || {
+                run(
+                    command_receiver,
+                    event_sender,
+                    thread_eq,
+                    thread_spectrum,
+                    thread_paused,
+                )
+            })
             .expect("failed to spawn audio thread");
 
         Self {
@@ -152,8 +165,9 @@ fn run(
     events: Sender<Event>,
     eq: Arc<EqShared>,
     spectrum: Arc<Spectrum>,
+    paused: Arc<AtomicBool>,
 ) {
-    let mut audio = Audio::new(events, eq, spectrum);
+    let mut audio = Audio::new(events, eq, spectrum, paused);
 
     loop {
         crossbeam_channel::select! {
@@ -197,6 +211,7 @@ struct Audio {
     current_path: Option<PathBuf>,
     /// Next track opened inside the fade window; the ramp waits for its turn.
     prepared: Option<Prepared>,
+    background_paused: Arc<AtomicBool>,
 }
 
 /// Next track opened ahead of the ramp so a short track is not silently eaten.
@@ -221,7 +236,12 @@ struct Fade {
 }
 
 impl Audio {
-    fn new(events: Sender<Event>, eq: Arc<EqShared>, spectrum: Arc<Spectrum>) -> Self {
+    fn new(
+        events: Sender<Event>,
+        eq: Arc<EqShared>,
+        spectrum: Arc<Spectrum>,
+        background_paused: Arc<AtomicBool>,
+    ) -> Self {
         Self {
             sink: None,
             player: None,
@@ -242,6 +262,7 @@ impl Audio {
             fade_attempted: false,
             current_path: None,
             prepared: None,
+            background_paused,
         }
     }
 
@@ -427,6 +448,9 @@ impl Audio {
                     self.prepared = None;
                     self.end_transition();
                 }
+            }
+            Command::SetGameMode(game_mode) => {
+                self.background_paused.store(game_mode, Ordering::Relaxed);
             }
             Command::SetReplayGain { path, gain, peak } => {
                 let factor = replay_factor(gain, Some(peak));
@@ -767,11 +791,12 @@ impl Audio {
         }
 
         let events = self.events.clone();
+        let paused = self.background_paused.clone();
         let needed = path.to_path_buf();
         let _ = thread::Builder::new()
             .name(String::from("opsm-replaygain"))
             .spawn(move || {
-                if let Some((gain, peak)) = analyze_replay_gain(&needed) {
+                if let Some((gain, peak)) = analyze_replay_gain(&needed, &paused) {
                     let _ = events.send(Event::ReplayGain {
                         path: needed,
                         gain,
@@ -1001,13 +1026,20 @@ pub fn replay_factor(gain_db: f32, peak: Option<f32>) -> f32 {
     }
 }
 
-fn analyze_replay_gain(path: &Path) -> Option<(f32, f32)> {
+fn analyze_replay_gain(path: &Path, paused: &AtomicBool) -> Option<(f32, f32)> {
     let decoded = source::open(path).ok()?;
     let mut sum = 0.0f64;
     let mut peak = 0.0f32;
     let mut count = 0u64;
 
-    for sample in decoded {
+    for (index, sample) in decoded.enumerate() {
+        if index % 8192 == 0 && paused.load(Ordering::Relaxed) {
+            // Game mode: hold the analysis and resume from the same place.
+            while paused.load(Ordering::Relaxed) {
+                thread::sleep(Duration::from_millis(100));
+            }
+        }
+
         peak = peak.max(sample.abs());
         sum += (sample as f64) * (sample as f64);
         count += 1;
@@ -1057,5 +1089,59 @@ mod tests {
         assert_eq!(gain_from_rms(1.0), -12.0);
         assert!((gain_from_rms(0.5) + 11.98).abs() < 0.1);
         assert_eq!(gain_from_rms(0.0), 0.0);
+    }
+
+    /// 8-bit-free 16-bit PCM mono WAV: one second of silence at 8 kHz.
+    fn write_test_wav() -> PathBuf {
+        use std::io::Write;
+
+        let rate = 8_000u32;
+        let samples = rate;
+        let data_size = samples * 2;
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + data_size).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&rate.to_le_bytes());
+        bytes.extend_from_slice(&(rate * 2).to_le_bytes());
+        bytes.extend_from_slice(&2u16.to_le_bytes());
+        bytes.extend_from_slice(&16u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data_size.to_le_bytes());
+        bytes.extend_from_slice(&vec![0u8; data_size as usize]);
+
+        let path = std::env::temp_dir().join(format!("opsm-pause-{}.wav", std::process::id()));
+        let mut file = std::fs::File::create(&path).expect("create test wav");
+        file.write_all(&bytes).expect("write test wav");
+        path
+    }
+
+    #[test]
+    fn replay_gain_analysis_waits_while_paused() {
+        let path = write_test_wav();
+        let paused = Arc::new(AtomicBool::new(true));
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let flag = paused.clone();
+        let file = path.clone();
+
+        std::thread::spawn(move || {
+            let _ = sender.send(analyze_replay_gain(&file, &flag));
+        });
+
+        assert!(
+            receiver.recv_timeout(Duration::from_millis(300)).is_err(),
+            "analysis finished while paused"
+        );
+
+        paused.store(false, Ordering::Relaxed);
+        let result = receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("analysis resumes and finishes");
+        assert!(result.is_some());
+
+        let _ = std::fs::remove_file(path);
     }
 }
