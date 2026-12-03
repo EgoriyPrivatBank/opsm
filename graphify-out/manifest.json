@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "src/app.rs": {
-    "mtime": 1796305743.0141895,
-    "seen": 1796305847.0562556,
-    "ast_hash": "0dec41eae7ada13723e299b87dd48d8d",
+    "mtime": 1796308649.1663408,
+    "seen": 1796309277.3777413,
+    "ast_hash": "b3329a8eec18860d83a11030122b6672",
     "semantic_hash": ""
   },
   "src/audio/crossfade.rs": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "docs/status.md": {
-    "mtime": 1796305777.6899643,
-    "seen": 1796305847.0563395,
-    "ast_hash": "2627a98793df38f2036e4ed6c47b0d13",
+    "mtime": 1796309265.3993044,
+    "seen": 1796309277.3778245,
+    "ast_hash": "bfddf08329b8dfc2cbcb03c93eae59dc",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-03-stage5-playlists-weights-lyrics/design.md": {
@@ -708,9 +708,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/stage8-themes-settings/design.md": {
-    "mtime": 1796305763.259739,
-    "seen": 1796305847.0564253,
-    "ast_hash": "4426a483b96b171e4aa48eb8f4889b27",
+    "mtime": 1796309270.2079077,
+    "seen": 1796309277.377907,
+    "ast_hash": "54c312fc9c84d46bb1f4b542e05ceb28",
     "semantic_hash": ""
   },
   "openspec/changes/stage8-themes-settings/proposal.md": {
@@ -720,9 +720,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/stage8-themes-settings/tasks.md": {
-    "mtime": 1796305759.195364,
-    "seen": 1796305847.056429,
-    "ast_hash": "6aea9039cdb875f35dec8cbd7a0fcf7b",
+    "mtime": 1796309267.8643572,
+    "seen": 1796309277.3779109,
+    "ast_hash": "8c5146ca6c8eb727549d088dd6c15e70",
     "semantic_hash": ""
   },
   "themes/violet-night.jpg": {

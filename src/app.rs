@@ -369,11 +369,9 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
         app.query_tracks();
     }
 
-    let (id, open) = window::open(window_settings(&app.settings));
+    let open = open_window(&mut app.window, &app.settings);
 
-    app.window = Some(id);
-
-    (app, open.map(Message::Opened))
+    (app, open)
 }
 
 fn window_settings(settings: &Settings) -> window::Settings {
@@ -397,8 +395,14 @@ fn window_settings(settings: &Settings) -> window::Settings {
     }
 }
 
-fn open_window(settings: &Settings) -> Task<Message> {
-    let (_, open) = window::open(window_settings(settings));
+fn open_window(tracked: &mut Option<window::Id>, settings: &Settings) -> Task<Message> {
+    let (id, open) = window::open(window_settings(settings));
+
+    // Window creation is asynchronous. Track the id now, so a second show
+    // request while this window is still being created focuses it instead of
+    // opening a duplicate.
+    *tracked = Some(id);
+
     open.map(Message::Opened)
 }
 
@@ -484,7 +488,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                         log::info!("tray: show window");
                         return match app.window {
                             Some(id) => focus_existing_window(id),
-                            None => open_window(&app.settings),
+                            None => open_window(&mut app.window, &app.settings),
                         };
                     }
                     TrayCommand::Quit => return app.begin_close(CloseRequest::Quit),
@@ -507,7 +511,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 // A second launch brings the running window to the front.
                 return match app.window {
                     Some(id) => focus_existing_window(id),
-                    None => open_window(&app.settings),
+                    None => open_window(&mut app.window, &app.settings),
                 };
             }
 
@@ -3051,12 +3055,13 @@ fn queue_view(app: &App) -> Element<'_, Message> {
         ));
     }
 
-    container(scrollable(list))
+    let main = container(scrollable(list))
         .width(Fill)
         .height(Fill)
         .padding(18)
-        .style(theme::panel(&app.palette))
-        .into()
+        .style(theme::panel(&app.palette));
+
+    with_sidebar(app, main.into())
 }
 
 fn settings_view(app: &App) -> Element<'_, Message> {
@@ -3169,7 +3174,7 @@ fn settings_view(app: &App) -> Element<'_, Message> {
     .padding([8, 16])
     .style(theme::ghost_button(&app.palette));
 
-    container(scrollable(
+    let main = container(scrollable(
         column![
             text(app.t(Key::Settings)).size(32),
             heading(Key::General),
@@ -3214,8 +3219,9 @@ fn settings_view(app: &App) -> Element<'_, Message> {
     .width(Fill)
     .height(Fill)
     .padding(24)
-    .style(theme::panel(&app.palette))
-    .into()
+    .style(theme::panel(&app.palette));
+
+    with_sidebar(app, main.into())
 }
 
 fn to_queue_track(track: &Track) -> QueueTrack {
@@ -3287,6 +3293,18 @@ mod tests {
         close.retarget(CloseRequest::ToTray);
 
         assert!(matches!(close.request, CloseRequest::Quit));
+    }
+
+    #[test]
+    fn opening_tracks_the_window_before_it_is_created() {
+        let mut window = None;
+
+        let _open = open_window(&mut window, &Settings::default());
+
+        // Creating a window is asynchronous: if the id were only recorded in
+        // `Message::Opened`, a second tray click during creation would open a
+        // duplicate window.
+        assert!(window.is_some());
     }
 
     #[test]
