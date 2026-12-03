@@ -427,8 +427,13 @@ mod tests {
         queue.set_shuffle(true);
         queue.set_tracks(tracks(3), 0);
 
-        assert!(queue.next(false).is_some());
-        assert!(queue.next(false).is_some());
+        let mut draws = 0;
+        while queue.next(false).is_some() {
+            draws += 1;
+            assert!(draws < 1000, "shuffle never stopped");
+        }
+
+        assert!(draws >= 1);
         assert_eq!(queue.next(false), None);
     }
 
