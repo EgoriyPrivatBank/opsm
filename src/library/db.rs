@@ -348,6 +348,14 @@ impl Db {
             .map_err(|error| error.to_string())
     }
 
+    /// Resolves paths against every stored row, regardless of the visible search.
+    pub fn resolve_paths(&self, paths: &[String]) -> Vec<(String, Option<Track>)> {
+        paths
+            .iter()
+            .map(|path| (path.clone(), self.track_by_path(path).ok()))
+            .collect()
+    }
+
     pub fn playlists(&self) -> Result<Vec<PlaylistSummary>, String> {
         let mut statement = self
             .connection
@@ -847,6 +855,10 @@ pub fn run(
                     let _ = events.send(LibraryEvent::Error(error));
                 }
             },
+            DbCommand::ResolvePaths(paths) => {
+                let resolved = db.resolve_paths(&paths);
+                let _ = events.send(LibraryEvent::ResolvedPaths(resolved));
+            }
             DbCommand::Albums => match db.albums() {
                 Ok(albums) => {
                     let _ = events.send(LibraryEvent::Albums(albums));
@@ -1016,6 +1028,33 @@ mod tests {
             replay_peak: None,
             replay_checked: false,
         }
+    }
+
+    #[test]
+    fn resolve_paths_uses_the_whole_library() {
+        let mut db = Db::open_in_memory().unwrap();
+        db.apply_batch(&[input("One", "Band", "Album"), input("Two", "Band", "Album")])
+            .unwrap();
+
+        let filter = TrackFilter {
+            search: String::from("One"),
+            ..TrackFilter::default()
+        };
+        let visible = db.tracks(&filter).unwrap();
+        assert_eq!(visible.len(), 1);
+
+        let resolved = db.resolve_paths(&[
+            String::from("/music/Band/Two.mp3"),
+            String::from("/music/Band/Ghost.mp3"),
+        ]);
+
+        assert_eq!(resolved.len(), 2);
+        assert_eq!(resolved[0].0, "/music/Band/Two.mp3");
+        let track = resolved[0].1.as_ref().expect("library row");
+        assert_eq!(track.title, "Two");
+        assert_eq!(track.artist, "Band");
+        assert_eq!(track.id, 2);
+        assert!(resolved[1].1.is_none());
     }
 
     #[test]

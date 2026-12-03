@@ -123,6 +123,8 @@ pub enum LibraryEvent {
         errors: usize,
     },
     Tracks(Vec<Track>),
+    /// Rows for dropped or forwarded paths, independent of any active search.
+    ResolvedPaths(Vec<(String, Option<Track>)>),
     Favorites(Vec<Track>),
     TrackUpdated(Box<Track>),
     Playlists(Vec<PlaylistSummary>),
@@ -153,6 +155,7 @@ pub enum DbCommand {
         failed: Vec<String>,
     },
     Tracks(TrackFilter),
+    ResolvePaths(Vec<String>),
     Favorites,
     Playlists,
     PlaylistTracks(i64),
@@ -262,6 +265,10 @@ impl Library {
 
     pub fn tracks(&self, filter: TrackFilter) {
         let _ = self.commands.send(DbCommand::Tracks(filter));
+    }
+
+    pub fn resolve_paths(&self, paths: Vec<String>) {
+        let _ = self.commands.send(DbCommand::ResolvePaths(paths));
     }
 
     pub fn favorites(&self) {

@@ -1390,9 +1390,33 @@ impl App {
     }
 
     /// Adds files from a second launch or a window drop to the queue end.
+    ///
+    /// The library resolves them against the whole database: the visible
+    /// `tracks` list is filtered by the active search and would turn a known
+    /// file into a nameless row.
     fn append_paths(&mut self, paths: Vec<String>) {
-        let tracks: Vec<Track> = paths.iter().map(|path| self.track_for_path(path)).collect();
+        if paths.is_empty() {
+            return;
+        }
 
+        match &self.library {
+            Some(library) => library.resolve_paths(paths),
+            None => {
+                let tracks = paths.iter().map(|path| minimal_track(path)).collect();
+                self.enqueue_tracks(tracks);
+            }
+        }
+    }
+
+    fn adopt_resolved_paths(&mut self, paths: Vec<(String, Option<Track>)>) {
+        let tracks = paths
+            .into_iter()
+            .map(|(path, track)| track.unwrap_or_else(|| minimal_track(&path)))
+            .collect();
+        self.enqueue_tracks(tracks);
+    }
+
+    fn enqueue_tracks(&mut self, tracks: Vec<Track>) {
         if tracks.is_empty() {
             return;
         }
@@ -1402,40 +1426,6 @@ impl App {
             tracks: queue_tracks,
         });
         self.queue.extend(tracks);
-    }
-
-    /// Library row when the file is known, a minimal row otherwise.
-    fn track_for_path(&self, path: &str) -> Track {
-        if let Some(track) = self.find_track(path) {
-            return track.clone();
-        }
-
-        let title = std::path::Path::new(path)
-            .file_stem()
-            .map(|stem| stem.to_string_lossy().into_owned())
-            .unwrap_or_else(|| path.to_owned());
-
-        Track {
-            id: 0,
-            path: path.to_owned(),
-            title,
-            artist: String::new(),
-            album: String::new(),
-            genre: String::new(),
-            year: None,
-            duration_ms: 0,
-            added_at: 0,
-            cover_kind: String::from("none"),
-            cover_ref: None,
-            weight: 1.0,
-            favorite: false,
-            disliked: false,
-            lyrics_path: None,
-            replay_gain: None,
-            replay_peak: None,
-            replay_checked: false,
-            missing: false,
-        }
     }
 
     fn find_track(&self, path: &str) -> Option<&Track> {
@@ -1604,6 +1594,7 @@ impl App {
                     log::info!("library: {} tracks", tracks.len());
                     self.tracks = tracks;
                 }
+                LibraryEvent::ResolvedPaths(paths) => self.adopt_resolved_paths(paths),
                 LibraryEvent::Albums(albums) => self.albums = albums,
                 LibraryEvent::Artists(artists) => self.artists = artists,
                 LibraryEvent::Genres(genres) => self.genres = genres,
@@ -3454,6 +3445,36 @@ fn to_queue_track(track: &Track) -> QueueTrack {
     }
 }
 
+/// Row for a file the library does not know: enough to play and show a title.
+fn minimal_track(path: &str) -> Track {
+    let title = std::path::Path::new(path)
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.to_owned());
+
+    Track {
+        id: 0,
+        path: path.to_owned(),
+        title,
+        artist: String::new(),
+        album: String::new(),
+        genre: String::new(),
+        year: None,
+        duration_ms: 0,
+        added_at: 0,
+        cover_kind: String::from("none"),
+        cover_ref: None,
+        weight: 1.0,
+        favorite: false,
+        disliked: false,
+        lyrics_path: None,
+        replay_gain: None,
+        replay_peak: None,
+        replay_checked: false,
+        missing: false,
+    }
+}
+
 fn queue_start(tracks: &[Track], index: usize) -> usize {
     tracks
         .iter()
@@ -3638,6 +3659,43 @@ mod tests {
 
         let detail = action_of(&Message::PlayPause).expect("action");
         assert!(detail.starts_with("PlayPause"), "{detail}");
+    }
+
+    #[test]
+    fn external_file_search() {
+        let mut app = App::for_tests();
+        let library_row = Track {
+            id: 7,
+            path: String::from("/music/Band/Hidden.mp3"),
+            title: String::from("Hidden Song"),
+            artist: String::from("Band"),
+            album: String::from("Album"),
+            genre: String::from("Rock"),
+            year: Some(2020),
+            duration_ms: 180_000,
+            added_at: 1,
+            cover_kind: String::from("none"),
+            cover_ref: None,
+            weight: 1.0,
+            favorite: true,
+            disliked: false,
+            lyrics_path: None,
+            replay_gain: None,
+            replay_peak: None,
+            replay_checked: false,
+            missing: false,
+        };
+
+        app.adopt_resolved_paths(vec![
+            (library_row.path.clone(), Some(library_row)),
+            (String::from("/music/Band/Ghost.mp3"), None),
+        ]);
+
+        assert_eq!(app.queue.len(), 2);
+        assert_eq!(app.queue[0].id, 7);
+        assert_eq!(app.queue[0].artist, "Band");
+        assert_eq!(app.queue[1].title, "Ghost");
+        assert!(app.queue[1].artist.is_empty());
     }
 
     #[test]
