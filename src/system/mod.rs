@@ -5,6 +5,7 @@ pub mod tray;
 
 pub mod game_mode;
 pub mod notify;
+pub mod screen;
 pub mod single_instance;
 
 /// Tray menu commands and icon clicks forwarded to the app.

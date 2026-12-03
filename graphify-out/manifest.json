@@ -1,8 +1,8 @@
 {
   "Cargo.toml": {
-    "mtime": 1796301691.6609886,
-    "seen": 1796302192.595798,
-    "ast_hash": "799654c055d7bba231270c15a35573eb",
+    "mtime": 1796305062.6861472,
+    "seen": 1796305847.0562131,
+    "ast_hash": "92f75956e3678264b5367c689f84f9bf",
     "semantic_hash": ""
   },
   "openspec/config.yaml": {
@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "src/app.rs": {
-    "mtime": 1796301741.6140478,
-    "seen": 1796302192.5958376,
-    "ast_hash": "a84c2e3ddc55cf27dde2c6fa2e83e839",
+    "mtime": 1796305743.0141895,
+    "seen": 1796305847.0562556,
+    "ast_hash": "0dec41eae7ada13723e299b87dd48d8d",
     "semantic_hash": ""
   },
   "src/audio/crossfade.rs": {
@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "src/system/mod.rs": {
-    "mtime": 1796300473.5209832,
-    "seen": 1796302192.5958877,
-    "ast_hash": "819c7cf2e1f72098ac803709e23d399a",
+    "mtime": 1796305061.2084172,
+    "seen": 1796305847.0563073,
+    "ast_hash": "4fc88ff94e664c52508700ae63b404c7",
     "semantic_hash": ""
   },
   "src/system/tray.rs": {
@@ -390,9 +390,9 @@
     "semantic_hash": ""
   },
   "src/paths.rs": {
-    "mtime": 1796255334.1322358,
-    "seen": 1796256523.1301997,
-    "ast_hash": "de1846cab7235c1e78a2a6cd6dc90854",
+    "mtime": 1796302578.28079,
+    "seen": 1796305847.0562983,
+    "ast_hash": "4199830492a0c53e58d7efe30f94629d",
     "semantic_hash": ""
   },
   "tests/library_scan.rs": {
@@ -432,21 +432,21 @@
     "semantic_hash": ""
   },
   "src/i18n.rs": {
-    "mtime": 1796300478.2370183,
-    "seen": 1796302192.5958626,
-    "ast_hash": "69115ae6a7d7f1dcb4769e658f0512c5",
+    "mtime": 1796304315.3333893,
+    "seen": 1796305847.056281,
+    "ast_hash": "0e0007a44350ed341a5733f6274e0150",
     "semantic_hash": ""
   },
   "src/settings.rs": {
-    "mtime": 1796301715.6285045,
-    "seen": 1796302192.5958805,
-    "ast_hash": "7e314265659616bfafe348ff9c9f8e09",
+    "mtime": 1796305152.0640335,
+    "seen": 1796305847.0562997,
+    "ast_hash": "ff141b1d413a9edf309d0e084c6b9148",
     "semantic_hash": ""
   },
   "src/theme.rs": {
-    "mtime": 1796257419.3675084,
-    "seen": 1796257765.5172546,
-    "ast_hash": "440bfb083f7ecdf94301db612c98b545",
+    "mtime": 1796303557.9761362,
+    "seen": 1796305847.0563169,
+    "ast_hash": "b309f92ea21b03cb2a0af71db20792a1",
     "semantic_hash": ""
   },
   "openspec/changes/ui-shell/README.md": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "docs/status.md": {
-    "mtime": 1796301931.8883839,
-    "seen": 1796302192.5959182,
-    "ast_hash": "9fedd4cc4ac8e8240174e6b552ac3389",
+    "mtime": 1796305777.6899643,
+    "seen": 1796305847.0563395,
+    "ast_hash": "2627a98793df38f2036e4ed6c47b0d13",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-03-stage5-playlists-weights-lyrics/design.md": {
@@ -693,6 +693,42 @@
     "mtime": 1796301931.9504461,
     "seen": 1796302192.5959709,
     "ast_hash": "2ce02aaa68f905da907b6e0dcd154bdf",
+    "semantic_hash": ""
+  },
+  "openspec/changes/stage8-themes-settings/.openspec.yaml": {
+    "mtime": 1796302532.896288,
+    "seen": 1796305847.0562475,
+    "ast_hash": "165a8b6f2fc4283acd12b3ba0ef8142e",
+    "semantic_hash": ""
+  },
+  "src/system/screen.rs": {
+    "mtime": 1796305072.1106482,
+    "seen": 1796305847.056311,
+    "ast_hash": "28752525150ec94fa79c8c7f69891524",
+    "semantic_hash": ""
+  },
+  "openspec/changes/stage8-themes-settings/design.md": {
+    "mtime": 1796305763.259739,
+    "seen": 1796305847.0564253,
+    "ast_hash": "4426a483b96b171e4aa48eb8f4889b27",
+    "semantic_hash": ""
+  },
+  "openspec/changes/stage8-themes-settings/proposal.md": {
+    "mtime": 1796302532.9663112,
+    "seen": 1796305847.056427,
+    "ast_hash": "7d2f837815de34e69e0f79dc5db0f2c0",
+    "semantic_hash": ""
+  },
+  "openspec/changes/stage8-themes-settings/tasks.md": {
+    "mtime": 1796305759.195364,
+    "seen": 1796305847.056429,
+    "ast_hash": "6aea9039cdb875f35dec8cbd7a0fcf7b",
+    "semantic_hash": ""
+  },
+  "themes/violet-night.jpg": {
+    "mtime": 1796303188.943911,
+    "seen": 1796305847.0564625,
+    "ast_hash": "3fb313751d28eb58d7626a0c09e8cede",
     "semantic_hash": ""
   }
 }

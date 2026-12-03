@@ -26,6 +26,7 @@ use crate::lyrics::{self, LyricsDoc};
 use crate::paths;
 use crate::settings::{self, Settings};
 use crate::system::game_mode;
+use crate::system::screen;
 use crate::system::tray;
 use crate::system::{TrayCommand, tray_menu_title};
 use crate::theme::{self, Palette};
@@ -124,6 +125,39 @@ pub struct App {
     cover_color: Option<Color>,
     layout: theme::ThemeLayout,
     player_bar: theme::ThemePlayerBar,
+    pending_close: Option<PendingClose>,
+}
+
+/// Geometry read right before the window disappears.
+struct PendingClose {
+    id: window::Id,
+    request: CloseRequest,
+    size: Option<iced::Size>,
+    position: Option<Option<iced::Point>>,
+    maximized: Option<bool>,
+    minimized: Option<Option<bool>>,
+}
+
+impl PendingClose {
+    fn ready(&self) -> bool {
+        self.size.is_some()
+            && self.position.is_some()
+            && self.maximized.is_some()
+            && self.minimized.is_some()
+    }
+
+    /// A quit wins over a tray collapse that is already waiting for geometry.
+    fn retarget(&mut self, request: CloseRequest) {
+        if matches!(request, CloseRequest::Quit) {
+            self.request = CloseRequest::Quit;
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum CloseRequest {
+    Quit,
+    ToTray,
 }
 
 #[derive(Debug, Clone)]
@@ -193,6 +227,11 @@ pub enum Message {
     Minimize,
     Maximize,
     CloseApp,
+    SnapshotSize(iced::Size),
+    SnapshotPosition(Option<iced::Point>),
+    SnapshotMaximized(bool),
+    SnapshotMinimized(Option<bool>),
+    CloseRequested(window::Id),
 }
 
 fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (App, Task<Message>) {
@@ -308,6 +347,7 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
         cover_color: None,
         layout,
         player_bar,
+        pending_close: None,
     };
 
     if let Some(problem) = theme_problem {
@@ -329,24 +369,36 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
         app.query_tracks();
     }
 
-    let (id, open) = window::open(window_settings());
+    let (id, open) = window::open(window_settings(&app.settings));
 
     app.window = Some(id);
 
     (app, open.map(Message::Opened))
 }
 
-fn window_settings() -> window::Settings {
+fn window_settings(settings: &Settings) -> window::Settings {
+    let restored = settings.window_restore(screen::position_on_screen);
+
     window::Settings {
-        size: iced::Size::new(1180.0, 740.0),
-        min_size: Some(iced::Size::new(900.0, 560.0)),
+        size: iced::Size::new(restored.width, restored.height),
+        min_size: Some(iced::Size::new(
+            settings::MIN_WINDOW_WIDTH,
+            settings::MIN_WINDOW_HEIGHT,
+        )),
+        position: match restored.position {
+            Some((x, y)) => window::Position::Specific(iced::Point::new(x, y)),
+            None => window::Position::Default,
+        },
+        maximized: restored.maximized,
         decorations: false,
+        // Remember the geometry before the system close request destroys the window.
+        exit_on_close_request: false,
         ..window::Settings::default()
     }
 }
 
-fn open_window() -> Task<Message> {
-    let (_, open) = window::open(window_settings());
+fn open_window(settings: &Settings) -> Task<Message> {
+    let (_, open) = window::open(window_settings(settings));
     open.map(Message::Opened)
 }
 
@@ -368,11 +420,47 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 app.window = None;
             }
 
+            if app.pending_close.is_some() {
+                // The window vanished before the snapshot arrived.
+                return app.finish_close();
+            }
+
             if app.tray_mode {
                 // Collapsed to the tray: the window is gone on purpose.
                 Task::none()
             } else {
                 app.exit()
+            }
+        }
+        Message::SnapshotSize(size) => {
+            if let Some(close) = app.pending_close.as_mut() {
+                close.size = Some(size);
+            }
+            app.finish_close_when_ready()
+        }
+        Message::SnapshotPosition(position) => {
+            if let Some(close) = app.pending_close.as_mut() {
+                close.position = Some(position);
+            }
+            app.finish_close_when_ready()
+        }
+        Message::SnapshotMaximized(maximized) => {
+            if let Some(close) = app.pending_close.as_mut() {
+                close.maximized = Some(maximized);
+            }
+            app.finish_close_when_ready()
+        }
+        Message::SnapshotMinimized(minimized) => {
+            if let Some(close) = app.pending_close.as_mut() {
+                close.minimized = Some(minimized);
+            }
+            app.finish_close_when_ready()
+        }
+        Message::CloseRequested(id) => {
+            if app.window == Some(id) {
+                app.begin_close(CloseRequest::Quit)
+            } else {
+                Task::none()
             }
         }
         Message::Pump => {
@@ -396,10 +484,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                         log::info!("tray: show window");
                         return match app.window {
                             Some(id) => focus_existing_window(id),
-                            None => open_window(),
+                            None => open_window(&app.settings),
                         };
                     }
-                    TrayCommand::Quit => return app.exit(),
+                    TrayCommand::Quit => return app.begin_close(CloseRequest::Quit),
                 }
             }
 
@@ -419,7 +507,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 // A second launch brings the running window to the front.
                 return match app.window {
                     Some(id) => focus_existing_window(id),
-                    None => open_window(),
+                    None => open_window(&app.settings),
                 };
             }
 
@@ -875,13 +963,8 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             None => Task::none(),
         },
         Message::Minimize => {
-            if app.settings.tray_on_minimize
-                && app.tray.is_some()
-                && let Some(id) = app.window
-            {
-                app.window = None;
-                app.tray_mode = true;
-                return window::close(id);
+            if app.settings.tray_on_minimize && app.tray.is_some() {
+                return app.begin_close(CloseRequest::ToTray);
             }
 
             match app.window {
@@ -914,7 +997,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.append_paths(vec![path.to_string_lossy().into_owned()]);
             Task::none()
         }
-        Message::CloseApp => app.exit(),
+        Message::CloseApp => app.begin_close(CloseRequest::Quit),
     }
 }
 
@@ -1500,6 +1583,74 @@ impl App {
         }
     }
 
+    /// Reads the live geometry first: the window is destroyed by the cross, by
+    /// the tray collapse and by quitting from the tray menu.
+    fn begin_close(&mut self, request: CloseRequest) -> Task<Message> {
+        let Some(id) = self.window else {
+            return match request {
+                CloseRequest::Quit => self.exit(),
+                CloseRequest::ToTray => Task::none(),
+            };
+        };
+
+        if let Some(pending) = self.pending_close.as_mut() {
+            pending.retarget(request);
+            return Task::none();
+        }
+
+        self.pending_close = Some(PendingClose {
+            id,
+            request,
+            size: None,
+            position: None,
+            maximized: None,
+            minimized: None,
+        });
+
+        Task::batch([
+            window::size(id).map(Message::SnapshotSize),
+            window::position(id).map(Message::SnapshotPosition),
+            window::is_maximized(id).map(Message::SnapshotMaximized),
+            window::is_minimized(id).map(Message::SnapshotMinimized),
+        ])
+    }
+
+    fn finish_close_when_ready(&mut self) -> Task<Message> {
+        if self.pending_close.as_ref().is_some_and(PendingClose::ready) {
+            self.finish_close()
+        } else {
+            Task::none()
+        }
+    }
+
+    fn finish_close(&mut self) -> Task<Message> {
+        let Some(close) = self.pending_close.take() else {
+            return Task::none();
+        };
+
+        if let (Some(size), Some(position), Some(maximized), Some(minimized)) =
+            (close.size, close.position, close.maximized, close.minimized)
+        {
+            self.settings.remember_window(
+                size.width,
+                size.height,
+                position.map(|point| (point.x, point.y)),
+                maximized,
+                minimized == Some(true),
+            );
+        }
+
+        match close.request {
+            CloseRequest::Quit => self.exit(),
+            CloseRequest::ToTray => {
+                settings::save(&self.settings);
+                self.window = None;
+                self.tray_mode = true;
+                window::close(close.id)
+            }
+        }
+    }
+
     fn exit(&mut self) -> Task<Message> {
         settings::save(&self.settings);
         self.library = None;
@@ -1520,6 +1671,7 @@ fn subscription(app: &App) -> Subscription<Message> {
     let mut subscriptions = vec![
         iced::time::every(Duration::from_millis(100)).map(|_| Message::Pump),
         window::close_events().map(Message::Closed),
+        window::close_requests().map(Message::CloseRequested),
     ];
 
     if app.settings.hotkeys {
@@ -3102,4 +3254,52 @@ fn with_sidebar<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Mes
     .width(Fill)
     .height(Fill)
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pending(request: CloseRequest) -> PendingClose {
+        PendingClose {
+            id: window::Id::unique(),
+            request,
+            size: None,
+            position: None,
+            maximized: None,
+            minimized: None,
+        }
+    }
+
+    #[test]
+    fn quit_while_collapsing_to_tray_quits_instead() {
+        let mut close = pending(CloseRequest::ToTray);
+
+        close.retarget(CloseRequest::Quit);
+
+        assert!(matches!(close.request, CloseRequest::Quit));
+    }
+
+    #[test]
+    fn collapsing_to_tray_does_not_cancel_a_quit() {
+        let mut close = pending(CloseRequest::Quit);
+
+        close.retarget(CloseRequest::ToTray);
+
+        assert!(matches!(close.request, CloseRequest::Quit));
+    }
+
+    #[test]
+    fn snapshot_is_ready_only_with_all_answers() {
+        let mut close = pending(CloseRequest::Quit);
+        close.size = Some(iced::Size::new(1000.0, 600.0));
+        close.position = Some(None);
+        close.maximized = Some(false);
+
+        assert!(!close.ready());
+
+        close.minimized = Some(Some(false));
+
+        assert!(close.ready());
+    }
 }
