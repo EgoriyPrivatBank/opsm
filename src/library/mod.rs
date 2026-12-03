@@ -27,6 +27,8 @@ pub struct Track {
     pub favorite: bool,
     pub disliked: bool,
     pub lyrics_path: Option<String>,
+    pub replay_gain: Option<f32>,
+    pub replay_peak: Option<f32>,
     /// Set for a playlist entry whose file is no longer in the library.
     pub missing: bool,
 }
@@ -47,7 +49,7 @@ pub enum PlayEvent {
 }
 
 /// Everything the scanner knows about a file before it reaches the database.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TrackInput {
     pub path: String,
     pub title: String,
@@ -60,6 +62,8 @@ pub struct TrackInput {
     pub size: u64,
     pub cover_kind: String,
     pub cover_ref: Option<String>,
+    pub replay_gain: Option<f32>,
+    pub replay_peak: Option<f32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

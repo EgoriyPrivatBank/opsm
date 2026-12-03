@@ -82,6 +82,8 @@ fn scan(
                     size,
                     cover_kind: info.cover_kind,
                     cover_ref: info.cover_ref,
+                    replay_gain: info.replay_gain,
+                    replay_peak: info.replay_peak,
                 });
 
                 if batch.len() >= BATCH_SIZE {

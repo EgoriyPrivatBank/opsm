@@ -16,6 +16,8 @@ pub struct QueueTrack {
     pub path: PathBuf,
     pub weight: f64,
     pub disliked: bool,
+    pub replay_gain: Option<f32>,
+    pub replay_peak: Option<f32>,
 }
 
 impl QueueTrack {
@@ -24,6 +26,8 @@ impl QueueTrack {
             path,
             weight: 1.0,
             disliked: false,
+            replay_gain: None,
+            replay_peak: None,
         }
     }
 }
@@ -118,6 +122,12 @@ impl Queue {
         self.tracks
             .get(self.current?)
             .map(|track| track.path.as_path())
+    }
+
+    pub fn current_replay_gain(&self) -> Option<(f32, Option<f32>)> {
+        let track = self.tracks.get(self.current?)?;
+
+        track.replay_gain.map(|gain| (gain, track.replay_peak))
     }
 
     pub fn next(&mut self, auto_advance: bool) -> Option<usize> {
@@ -374,6 +384,8 @@ mod tests {
                 path: PathBuf::from(format!("track{index}.mp3")),
                 weight: 0.0,
                 disliked: false,
+                replay_gain: None,
+                replay_peak: None,
             })
             .collect();
         queue.set_tracks(zero, 0);

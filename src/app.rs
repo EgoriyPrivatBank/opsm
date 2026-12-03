@@ -740,6 +740,8 @@ impl App {
                 path: PathBuf::from(&track.path),
                 weight: track.weight,
                 disliked: track.disliked,
+                replay_gain: track.replay_gain,
+                replay_peak: track.replay_peak,
             })
             .collect()
     }

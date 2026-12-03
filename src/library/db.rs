@@ -13,7 +13,8 @@ use crate::library::{
 use crate::smart::weights;
 
 const TRACK_COLUMNS: &str = "id, path, title, artist, album, genre, year, duration_ms, added_at,
-     cover_kind, cover_ref, weight, weight_changed_at, favorite, disliked, lyrics_path";
+     cover_kind, cover_ref, weight, weight_changed_at, favorite, disliked, lyrics_path,
+     replay_gain, replay_peak";
 
 pub struct Db {
     connection: Connection,
@@ -76,7 +77,9 @@ impl Db {
                     weight_changed_at INTEGER NOT NULL DEFAULT 0,
                     favorite INTEGER NOT NULL DEFAULT 0,
                     disliked INTEGER NOT NULL DEFAULT 0,
-                    lyrics_path TEXT
+                    lyrics_path TEXT,
+                    replay_gain REAL,
+                    replay_peak REAL
                  );
                  CREATE INDEX IF NOT EXISTS tracks_artist ON tracks(artist);
                  CREATE INDEX IF NOT EXISTS tracks_album ON tracks(album);
@@ -119,6 +122,8 @@ impl Db {
             ("favorite", "INTEGER NOT NULL DEFAULT 0"),
             ("disliked", "INTEGER NOT NULL DEFAULT 0"),
             ("lyrics_path", "TEXT"),
+            ("replay_gain", "REAL"),
+            ("replay_peak", "REAL"),
         ];
 
         let transaction = self
@@ -180,8 +185,8 @@ impl Db {
                 .execute(
                     "INSERT INTO tracks
                         (path, title, artist, album, genre, year, duration_ms, added_at,
-                         mtime, size, search_key, cover_kind, cover_ref)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                         mtime, size, search_key, cover_kind, cover_ref, replay_gain, replay_peak)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
                      ON CONFLICT(path) DO UPDATE SET
                         title = excluded.title,
                         artist = excluded.artist,
@@ -193,7 +198,9 @@ impl Db {
                         size = excluded.size,
                         search_key = excluded.search_key,
                         cover_kind = excluded.cover_kind,
-                        cover_ref = excluded.cover_ref",
+                        cover_ref = excluded.cover_ref,
+                        replay_gain = excluded.replay_gain,
+                        replay_peak = excluded.replay_peak",
                     params![
                         input.path,
                         input.title,
@@ -208,6 +215,8 @@ impl Db {
                         search_key(&input.title, &input.artist, &input.album, &input.genre),
                         input.cover_kind,
                         input.cover_ref,
+                        input.replay_gain,
+                        input.replay_peak,
                     ],
                 )
                 .map_err(|error| error.to_string())?;
@@ -428,6 +437,7 @@ impl Db {
                         COALESCE(t.added_at, 0), COALESCE(t.cover_kind, 'none'), t.cover_ref,
                         COALESCE(t.weight, 1.0), COALESCE(t.weight_changed_at, 0),
                         COALESCE(t.favorite, 0), COALESCE(t.disliked, 0), t.lyrics_path,
+                        t.replay_gain, t.replay_peak,
                         t.id IS NULL
                  FROM playlist_items i
                  LEFT JOIN tracks t ON t.path = i.path
@@ -454,7 +464,9 @@ impl Db {
                     favorite: row.get::<_, i64>(13)? != 0,
                     disliked: row.get::<_, i64>(14)? != 0,
                     lyrics_path: row.get(15)?,
-                    missing: row.get::<_, i64>(16)? != 0,
+                    replay_gain: row.get(16)?,
+                    replay_peak: row.get(17)?,
+                    missing: row.get::<_, i64>(18)? != 0,
                 })
             })
             .map_err(|error| error.to_string())?;
@@ -668,6 +680,8 @@ fn track_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {
         favorite: row.get::<_, i64>(13)? != 0,
         disliked: row.get::<_, i64>(14)? != 0,
         lyrics_path: row.get(15)?,
+        replay_gain: row.get(16)?,
+        replay_peak: row.get(17)?,
         missing: false,
     })
 }
@@ -970,6 +984,8 @@ mod tests {
             size: 1_000,
             cover_kind: String::from("none"),
             cover_ref: None,
+            replay_gain: None,
+            replay_peak: None,
         }
     }
 

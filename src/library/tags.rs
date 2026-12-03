@@ -18,6 +18,8 @@ pub struct TagInfo {
     pub duration_ms: u64,
     pub cover_kind: String,
     pub cover_ref: Option<String>,
+    pub replay_gain: Option<f32>,
+    pub replay_peak: Option<f32>,
 }
 
 pub fn read(path: &Path, covers: &CoverStore) -> Result<TagInfo, String> {
@@ -44,7 +46,20 @@ pub fn read(path: &Path, covers: &CoverStore) -> Result<TagInfo, String> {
         duration_ms,
         cover_kind,
         cover_ref,
+        replay_gain: replay_value(tag, ItemKey::ReplayGainTrackGain),
+        replay_peak: replay_value(tag, ItemKey::ReplayGainTrackPeak),
     })
+}
+
+fn replay_value(tag: Option<&Tag>, key: ItemKey) -> Option<f32> {
+    let value = tag?.get_string(key)?.trim();
+    let number = value
+        .split_whitespace()
+        .next()
+        .unwrap_or(value)
+        .trim_end_matches("dB");
+
+    number.parse().ok()
 }
 
 /// Raw lyrics text from a tag: `Lyrics` and `UnsyncLyrics` items.

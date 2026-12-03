@@ -168,6 +168,7 @@ struct Audio {
     events: Sender<Event>,
     eq: Arc<EqShared>,
     spectrum: Arc<Spectrum>,
+    gain_factor: f32,
 }
 
 impl Audio {
@@ -185,6 +186,7 @@ impl Audio {
             events,
             eq,
             spectrum,
+            gain_factor: 1.0,
         }
     }
 
@@ -413,6 +415,11 @@ impl Audio {
                     };
 
                     let player = Player::connect_new(sink.mixer());
+                    self.gain_factor = self
+                        .queue
+                        .current_replay_gain()
+                        .map(|(gain, peak)| replay_factor(gain, peak))
+                        .unwrap_or(1.0);
                     player.set_volume(self.effective_volume());
                     player.append(EqualizerSource::new(
                         decoded,
@@ -537,7 +544,11 @@ impl Audio {
     }
 
     fn effective_volume(&self) -> f32 {
-        if self.muted { 0.0 } else { self.volume }
+        if self.muted {
+            0.0
+        } else {
+            self.volume * self.gain_factor
+        }
     }
 
     fn emit_state(&mut self) {
@@ -565,5 +576,37 @@ impl Audio {
 
     fn error(&self, message: String) {
         let _ = self.events.send(Event::Error(message));
+    }
+}
+
+/// ReplayGain in dB with an optional peak limit, never boosting a clip.
+pub fn replay_factor(gain_db: f32, peak: Option<f32>) -> f32 {
+    let linear = 10f32.powf(gain_db.clamp(-24.0, 12.0) / 20.0);
+
+    match peak {
+        Some(peak) if peak > 0.0 => linear.min(1.0 / peak),
+        _ => linear,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn negative_gain_lowers_volume() {
+        assert!(replay_factor(-6.0, None) < 0.51);
+        assert!(replay_factor(-6.0, None) > 0.49);
+    }
+
+    #[test]
+    fn peak_limits_boost() {
+        assert_eq!(replay_factor(12.0, Some(0.5)), 2.0);
+        assert!(replay_factor(6.0, Some(0.9)) <= 1.0 / 0.9);
+    }
+
+    #[test]
+    fn zero_gain_is_neutral() {
+        assert_eq!(replay_factor(0.0, None), 1.0);
     }
 }
