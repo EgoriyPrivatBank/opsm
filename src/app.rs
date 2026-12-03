@@ -21,6 +21,7 @@ use crate::audio::queue::{QueueTrack, Repeat};
 use crate::audio::visualizer::BANDS as SPECTRUM_BANDS;
 use crate::diagnostics::Journal;
 use crate::i18n::{self, Key, Lang};
+use crate::icons::{self, Icon};
 use crate::library::{
     GroupSummary, Library, LibraryEvent, PlayEvent, PlaylistSummary, SortKey, Track, TrackFilter,
 };
@@ -2206,7 +2207,7 @@ fn error_banner<'a>(app: &'a App, error: &'a str) -> Element<'a, Message> {
     container(
         row![
             text(error).size(13).width(Fill),
-            button(text("✕").size(12))
+            button(icons::icon(Icon::Close, app.palette.muted, 12.0))
                 .on_press(Message::DismissError)
                 .padding(4)
                 .style(theme::ghost_button(&app.palette)),
@@ -2237,14 +2238,14 @@ fn title_bar(app: &App) -> Element<'_, Message> {
         .style(theme::search(&app.palette));
 
     let window_buttons = row![
-        window_button(app, "window-minimize", "—", Message::Minimize),
-        window_button(app, "window-maximize", "□", Message::Maximize),
-        window_button(app, "window-close", "✕", Message::CloseApp),
+        window_button(app, "window-minimize", Icon::Minimize, Message::Minimize),
+        window_button(app, "window-maximize", Icon::Maximize, Message::Maximize),
+        window_button(app, "window-close", Icon::Close, Message::CloseApp),
     ]
     .spacing(6);
 
     let grip = mouse_area(
-        container(text("⠿").size(16).color(app.palette.muted))
+        container(icons::icon(Icon::Grip, app.palette.muted, 16.0))
             .padding([10, 6])
             .center_y(Length::Fixed(40.0)),
     )
@@ -2261,11 +2262,11 @@ fn title_bar(app: &App) -> Element<'_, Message> {
 fn window_button<'a>(
     app: &'a App,
     id: &'static str,
-    glyph: &'static str,
+    icon: Icon,
     message: Message,
 ) -> Element<'a, Message> {
     container(
-        button(text(glyph).size(16))
+        button(icons::icon(icon, app.palette.text, 16.0))
             .on_press(message)
             .padding([6, 12])
             .style(theme::ghost_button(&app.palette)),
@@ -2287,13 +2288,30 @@ fn has_column(app: &App, name: &str) -> bool {
     app.layout.columns.iter().any(|column| column == name)
 }
 
-fn nav_glyph(label: Key) -> &'static str {
+fn nav_glyph(label: Key) -> Icon {
     match label {
-        Key::Library => "♪",
-        Key::Queue => "≡",
-        Key::Settings => "⚙",
-        Key::Favorites => "♥",
-        _ => "•",
+        Key::Library => Icon::Library,
+        Key::Queue => Icon::Queue,
+        Key::Settings => Icon::Settings,
+        Key::Favorites => Icon::Favorites,
+        _ => Icon::Music,
+    }
+}
+
+fn nav_content(app: &App, icons_mode: bool, label: Key, active: bool) -> Element<'_, Message> {
+    if icons_mode {
+        icons::icon(
+            nav_glyph(label),
+            if active {
+                app.palette.accent
+            } else {
+                app.palette.text
+            },
+            20.0,
+        )
+        .into()
+    } else {
+        text(app.t(label)).size(15).into()
     }
 }
 
@@ -2303,11 +2321,7 @@ fn sidebar(app: &App) -> Element<'_, Message> {
 
     let nav = |label: Key, screen: Screen| -> Element<'_, Message> {
         let active = app.screen == screen;
-        let content = if icons {
-            text(nav_glyph(label)).size(16)
-        } else {
-            text(app.t(label)).size(15)
-        };
+        let content = nav_content(app, icons, label, active);
 
         button(content)
             .on_press(Message::ScreenSelected(screen))
@@ -2327,11 +2341,12 @@ fn sidebar(app: &App) -> Element<'_, Message> {
 
     items = items.push(nav(Key::Library, Screen::Library));
     items = items.push(
-        button(if icons {
-            text(nav_glyph(Key::Favorites)).size(16)
-        } else {
-            text(app.t(Key::Favorites)).size(15)
-        })
+        button(nav_content(
+            app,
+            icons,
+            Key::Favorites,
+            app.screen == Screen::Favorites,
+        ))
         .on_press(Message::OpenFavorites)
         .padding(if icons { [10, 10] } else { [10, 14] })
         .width(Fill)
@@ -2708,22 +2723,32 @@ fn track_row<'a>(
         track.artist.as_str()
     };
 
-    let heart = button(text(if track.favorite { "♥" } else { "♡" }).size(17).color(
+    let heart = button(icons::icon(
+        if track.favorite {
+            Icon::HeartFilled
+        } else {
+            Icon::Heart
+        },
         if track.favorite {
             app.palette.accent
         } else {
             app.palette.muted
         },
+        17.0,
     ))
     .on_press(Message::ToggleFavorite(track.path.clone()))
     .padding(5)
     .style(theme::ghost_button(&app.palette));
 
-    let dislike = button(text("👎").size(14).color(if track.disliked {
-        app.palette.accent
-    } else {
-        app.palette.muted
-    }))
+    let dislike = button(icons::icon(
+        Icon::ThumbsDown,
+        if track.disliked {
+            app.palette.accent
+        } else {
+            app.palette.muted
+        },
+        14.0,
+    ))
     .on_press(Message::ToggleDislike(track.path.clone()))
     .padding(5)
     .style(theme::tab(&app.palette, track.disliked));
@@ -2733,7 +2758,7 @@ fn track_row<'a>(
     match kind {
         ListKind::Playlist => {
             controls = controls.push(
-                button(text("✕").size(13))
+                button(icons::icon(Icon::Close, app.palette.muted, 13.0))
                     .on_press(Message::RemoveFromPlaylist(track.path.clone()))
                     .padding(5)
                     .style(theme::ghost_button(&app.palette)),
@@ -2908,10 +2933,10 @@ fn now_playing_card(app: &App) -> Element<'_, Message> {
                 text(format_duration((duration * 1000.0) as u64)).size(12),
             ],
             row![
-                toggle_button(app, "now-shuffle", "🔀", Message::Shuffle, shuffle),
-                transport_button(app, "now-prev", "⏮", Message::Previous),
+                toggle_button(app, "now-shuffle", Icon::Shuffle, Message::Shuffle, shuffle),
+                transport_button(app, "now-prev", Icon::Previous, Message::Previous),
                 play_button(app, "now-play", playing),
-                transport_button(app, "now-next", "⏭", Message::Next),
+                transport_button(app, "now-next", Icon::Next, Message::Next),
                 repeat_button(app, "now-repeat", repeat),
             ]
             .spacing(10)
@@ -2971,7 +2996,7 @@ fn equalizer_card(app: &App) -> Element<'_, Message> {
             .padding(6)
             .width(Fill)
             .style(theme::search(&app.palette)),
-        button(text("＋").size(14))
+        button(icons::icon(Icon::Plus, app.palette.text, 14.0))
             .on_press(Message::EqSavePreset)
             .padding(6)
             .style(theme::ghost_button(&app.palette)),
@@ -2988,7 +3013,7 @@ fn equalizer_card(app: &App) -> Element<'_, Message> {
                     .on_press(Message::EqToggle)
                     .padding([4, 8])
                     .style(theme::tab(&app.palette, app.settings.eq_enabled)),
-                button(text("✕").size(13))
+                button(icons::icon(Icon::Close, app.palette.muted, 13.0))
                     .on_press(Message::ToggleEq)
                     .padding(4)
                     .style(theme::ghost_button(&app.palette)),
@@ -3069,17 +3094,29 @@ fn player_bar(app: &App) -> Element<'_, Message> {
             ]
             .width(Fill),
             row![
-                toggle_button(app, "player-shuffle", "🔀", Message::Shuffle, shuffle),
-                transport_button(app, "player-prev", "⏮", Message::Previous),
+                toggle_button(
+                    app,
+                    "player-shuffle",
+                    Icon::Shuffle,
+                    Message::Shuffle,
+                    shuffle,
+                ),
+                transport_button(app, "player-prev", Icon::Previous, Message::Previous),
                 play_button(app, "player-play", playing),
-                transport_button(app, "player-next", "⏭", Message::Next),
+                transport_button(app, "player-next", Icon::Next, Message::Next),
                 repeat_button(app, "player-repeat", repeat),
-                toggle_button(app, "player-eq", "🎚", Message::ToggleEq, app.eq_open),
-                transport_button(app, "player-lyrics", "📝", Message::OpenNowPlaying),
+                toggle_button(
+                    app,
+                    "player-eq",
+                    Icon::Equalizer,
+                    Message::ToggleEq,
+                    app.eq_open
+                ),
+                transport_button(app, "player-lyrics", Icon::Lyrics, Message::OpenNowPlaying),
                 toggle_button(
                     app,
                     "player-game",
-                    "🎮",
+                    Icon::Gamepad,
                     Message::ToggleGameMode,
                     app.game_mode
                 ),
@@ -3090,7 +3127,7 @@ fn player_bar(app: &App) -> Element<'_, Message> {
                 toggle_button(
                     app,
                     "player-mute",
-                    if muted { "🔇" } else { "🔊" },
+                    mute_icon(muted),
                     Message::ToggleMute,
                     muted,
                 ),
@@ -3110,8 +3147,8 @@ fn player_bar(app: &App) -> Element<'_, Message> {
 }
 
 fn play_button<'a>(app: &'a App, id: &'static str, playing: bool) -> Element<'a, Message> {
-    let glyph = if playing { "⏸" } else { "▶" };
-    let button = button(text(glyph).size(20)).on_press(Message::PlayPause);
+    let icon = if playing { Icon::Pause } else { Icon::Play };
+    let button = button(icons::icon(icon, app.palette.window, 20.0)).on_press(Message::PlayPause);
 
     let button = match app.player_bar.play_button.as_str() {
         "square" => button
@@ -3131,11 +3168,11 @@ fn play_button<'a>(app: &'a App, id: &'static str, playing: bool) -> Element<'a,
 fn transport_button<'a>(
     app: &'a App,
     id: &'static str,
-    glyph: &'static str,
+    icon: Icon,
     message: Message,
 ) -> Element<'a, Message> {
     container(
-        button(text(glyph).size(16))
+        button(icons::icon(icon, app.palette.text, 16.0))
             .on_press(message)
             .padding(6)
             .style(theme::ghost_button(&app.palette)),
@@ -3147,12 +3184,12 @@ fn transport_button<'a>(
 fn toggle_button<'a>(
     app: &'a App,
     id: &'static str,
-    glyph: &'static str,
+    icon: Icon,
     message: Message,
     active: bool,
 ) -> Element<'a, Message> {
     container(
-        button(text(glyph).size(16))
+        button(icons::icon(icon, app.palette.text, 16.0))
             .on_press(message)
             .padding(6)
             .style(theme::tab(&app.palette, active)),
@@ -3162,13 +3199,17 @@ fn toggle_button<'a>(
 }
 
 fn repeat_button<'a>(app: &'a App, id: &'static str, repeat: Repeat) -> Element<'a, Message> {
-    let (glyph, active) = match repeat {
-        Repeat::One => ("🔂", true),
-        Repeat::All => ("🔁", true),
-        Repeat::Off => ("🔁", false),
+    let (icon, active) = match repeat {
+        Repeat::One => (Icon::RepeatOne, true),
+        Repeat::All => (Icon::Repeat, true),
+        Repeat::Off => (Icon::Repeat, false),
     };
 
-    toggle_button(app, id, glyph, Message::CycleRepeat, active)
+    toggle_button(app, id, icon, Message::CycleRepeat, active)
+}
+
+fn mute_icon(muted: bool) -> Icon {
+    if muted { Icon::Muted } else { Icon::Volume }
 }
 
 fn cover<'a>(app: &'a App, track: &Track, size: f32) -> Element<'a, Message> {
@@ -3188,7 +3229,7 @@ fn cover<'a>(app: &'a App, track: &Track, size: f32) -> Element<'a, Message> {
 }
 
 fn placeholder(app: &App, size: f32) -> Element<'_, Message> {
-    container(text("♪").size(size * 0.4).color(app.palette.muted))
+    container(icons::icon(Icon::Music, app.palette.muted, size * 0.4))
         .width(size)
         .height(size)
         .center_x(Length::Fixed(size))
@@ -4111,18 +4152,20 @@ mod tests {
         });
         let window = window::Id::unique();
 
-        {
-            let mut simulator = iced_test::Simulator::new(view(&app, window));
-            simulator
-                .find(String::from("🔊"))
-                .expect("the unmuted button must show a speaker");
-        }
+        assert_eq!(mute_icon(false), Icon::Volume, "unmuted speaker");
+        assert_eq!(mute_icon(true), Icon::Muted, "crossed-out speaker");
 
-        app.playback.as_mut().expect("playback").muted = true;
         let mut simulator = iced_test::Simulator::new(view(&app, window));
         simulator
-            .find(String::from("🔇"))
-            .expect("the muted button must show a crossed-out speaker");
+            .click(iced_test::selector::id("player-mute"))
+            .expect("the mute button must stay clickable");
+        let messages: Vec<Message> = simulator.into_messages().collect();
+        assert!(
+            messages
+                .iter()
+                .any(|message| matches!(message, Message::ToggleMute)),
+            "clicking the speaker must mute"
+        );
     }
 
     #[test]

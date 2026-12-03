@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "src/app.rs": {
-    "mtime": 1796335369.7052896,
-    "seen": 1796335788.1530118,
-    "ast_hash": "02308be5b7dc833f29051d9269213e9b",
+    "mtime": 1796336409.3324084,
+    "seen": 1796336442.841186,
+    "ast_hash": "794d8ac7fef731ca45d405997a5d09c5",
     "semantic_hash": ""
   },
   "src/audio/crossfade.rs": {
@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "src/lib.rs": {
-    "mtime": 1796309677.9870112,
-    "seen": 1796310392.4670854,
-    "ast_hash": "2f9a42bfe60540226880d478d313f772",
+    "mtime": 1796336023.403726,
+    "seen": 1796336442.8412192,
+    "ast_hash": "9d32c2a1370613d654d3b2766f60eb85",
     "semantic_hash": ""
   },
   "src/main.rs": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "docs/status.md": {
-    "mtime": 1796335777.5071836,
-    "seen": 1796335788.1531265,
-    "ast_hash": "8f841e0eecfc4f042d9297ff016f228c",
+    "mtime": 1796336216.1842358,
+    "seen": 1796336442.8412838,
+    "ast_hash": "0871a7408d66acf861ae64547615be9a",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-03-stage5-playlists-weights-lyrics/design.md": {
@@ -768,9 +768,9 @@
     "semantic_hash": ""
   },
   "docs/bugs.md": {
-    "mtime": 1796335768.342903,
-    "seen": 1796335788.1531062,
-    "ast_hash": "ef48e5ae19f2f4594cc81914e80be3f0",
+    "mtime": 1796336202.662142,
+    "seen": 1796336442.841266,
+    "ast_hash": "bb5690710d50f0c6d28a5dbd632c33c4",
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/playlists-favorites/spec.md": {
@@ -780,9 +780,9 @@
     "semantic_hash": ""
   },
   "docs/manual-checks.md": {
-    "mtime": 1796335764.2384672,
-    "seen": 1796335788.1531107,
-    "ast_hash": "10be37b60077c8bb20ac4ea8702893c2",
+    "mtime": 1796336227.7907965,
+    "seen": 1796336442.8412702,
+    "ast_hash": "42a6074ec7a92ecc9ca12ff14cb70d9a",
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/audio-playback/spec.md": {
@@ -858,9 +858,15 @@
     "semantic_hash": ""
   },
   "openspec/changes/ui-fixes/tasks.md": {
-    "mtime": 1796335777.603206,
-    "seen": 1796335788.1532469,
-    "ast_hash": "b35afaeb0c8f6c2ef468e4f1f2b6cdc7",
+    "mtime": 1796336205.1658409,
+    "seen": 1796336442.8414052,
+    "ast_hash": "3e945a6c6f3f0bc82778f10f0c0ab451",
+    "semantic_hash": ""
+  },
+  "src/icons.rs": {
+    "mtime": 1796336119.9071746,
+    "seen": 1796336442.8412168,
+    "ast_hash": "99d4ed00978e42e98e7add9cae7de490",
     "semantic_hash": ""
   }
 }

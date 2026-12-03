@@ -6,6 +6,7 @@ pub mod app;
 pub mod audio;
 pub mod diagnostics;
 pub mod i18n;
+pub mod icons;
 pub mod library;
 pub mod lyrics;
 pub mod paths;
