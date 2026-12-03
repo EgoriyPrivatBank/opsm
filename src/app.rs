@@ -32,6 +32,12 @@ use crate::system::tray;
 use crate::system::{TrayCommand, tray_menu_title};
 use crate::theme::{self, Palette};
 
+/// Ниже этой ширины правая колонка с обложкой и эквалайзером прячется,
+/// чтобы таблица треков не сжималась в ноль.
+const RIGHT_CARD_MIN_WIDTH: f32 = 1240.0;
+/// Ниже этой ширины боковая панель остаётся только иконками.
+const SIDEBAR_ICONS_MAX_WIDTH: f32 = 980.0;
+
 pub fn run(external: Receiver<Vec<String>>, startup: Vec<String>) -> iced::Result {
     let external = Arc::new(Mutex::new(external));
 
@@ -2254,7 +2260,8 @@ fn nav_glyph(label: Key) -> &'static str {
 }
 
 fn sidebar(app: &App) -> Element<'_, Message> {
-    let icons = app.layout.sidebar_mode == "icons";
+    let icons =
+        app.layout.sidebar_mode == "icons" || app.window_size.width < SIDEBAR_ICONS_MAX_WIDTH;
 
     let nav = |label: Key, screen: Screen| -> Element<'_, Message> {
         let active = app.screen == screen;
@@ -2469,18 +2476,19 @@ fn library_content(app: &App) -> Element<'_, Message> {
     };
 
     let mut right = column![].spacing(14);
+    let wide = app.window_size.width >= RIGHT_CARD_MIN_WIDTH;
 
-    if app.layout.now_playing_card {
+    if app.layout.now_playing_card && wide {
         right = right.push(now_playing_card(app));
     }
 
-    let eq_visible = app.layout.equalizer == "docked" || app.eq_open;
+    let eq_visible = (app.layout.equalizer == "docked" || app.eq_open) && wide;
 
     if eq_visible {
         right = right.push(equalizer_card(app));
     }
 
-    let show_card = app.layout.now_playing_card || eq_visible;
+    let show_card = wide && (app.layout.now_playing_card || eq_visible);
 
     if !show_card {
         return table;
@@ -2551,7 +2559,7 @@ fn track_table<'a>(app: &'a App, tracks: &'a [Track], kind: ListKind) -> Element
         SortKey::Title,
         "sort-title",
         app.t(Key::TrackTitle),
-        Fill,
+        Length::FillPortion(4),
     )];
 
     if has_column(app, "artist") {
@@ -2561,7 +2569,7 @@ fn track_table<'a>(app: &'a App, tracks: &'a [Track], kind: ListKind) -> Element
             SortKey::Artist,
             "sort-artist",
             app.t(Key::Artist),
-            Length::Fixed(160.0),
+            Length::FillPortion(2),
         ));
     }
 
@@ -2572,7 +2580,7 @@ fn track_table<'a>(app: &'a App, tracks: &'a [Track], kind: ListKind) -> Element
             SortKey::Album,
             "sort-album",
             app.t(Key::Album),
-            Length::Fixed(200.0),
+            Length::FillPortion(3),
         ));
     }
 
@@ -2583,7 +2591,7 @@ fn track_table<'a>(app: &'a App, tracks: &'a [Track], kind: ListKind) -> Element
             SortKey::Duration,
             "sort-duration",
             app.t(Key::Duration),
-            Length::Fixed(70.0),
+            Length::Fixed(64.0),
         ));
     }
 
@@ -2715,8 +2723,9 @@ fn track_row<'a>(
     }
 
     let mut line = row![
-        cover(app, track, cover_size),
-        text(title).size(title_size).width(Fill),
+        row![cover(app, track, cover_size), text(title).size(title_size)]
+            .spacing(10)
+            .width(Length::FillPortion(4)),
     ];
 
     if has_column(app, "artist") {
@@ -2724,7 +2733,7 @@ fn track_row<'a>(
             text(artist)
                 .size(meta_size)
                 .color(app.palette.muted)
-                .width(Length::Fixed(160.0)),
+                .width(Length::FillPortion(2)),
         );
     }
 
@@ -2737,7 +2746,7 @@ fn track_row<'a>(
             })
             .size(meta_size)
             .color(app.palette.muted)
-            .width(Length::Fixed(200.0)),
+            .width(Length::FillPortion(3)),
         );
     }
 
@@ -2746,7 +2755,7 @@ fn track_row<'a>(
             text(duration)
                 .size(meta_size)
                 .color(app.palette.muted)
-                .width(Length::Fixed(70.0)),
+                .width(Length::Fixed(64.0)),
         );
     }
 
@@ -2877,6 +2886,7 @@ fn now_playing_card(app: &App) -> Element<'_, Message> {
     .padding(18)
     .width(Fill)
     .style(theme::panel(&app.palette))
+    .id(Id::new("now-playing-card"))
     .into()
 }
 
@@ -3612,6 +3622,49 @@ mod tests {
         assert!(path.is_file());
     }
 
+    #[test]
+    fn headless_screenshots_of_library() {
+        use iced_test::emulator::{Emulator, Mode};
+        use iced_test::futures::futures::channel::mpsc;
+
+        for (width, height) in [(1100.0, 680.0), (1600.0, 900.0)] {
+            let preset = iced_test::program::Preset::new("library", move || {
+                let mut app = App::for_tests();
+                app.window_size = iced::Size::new(width, height);
+                app.tracks = vec![library_track("Hidden Song")];
+                (app, Task::none())
+            });
+            let (sender, _receiver) = mpsc::channel(64);
+            let mut emulator = Emulator::with_preset(
+                sender,
+                &program(),
+                Mode::Zen,
+                iced::Size::new(width, height),
+                Some(&preset),
+            );
+
+            let theme = emulator.theme(&program()).expect("theme");
+            let screenshot = emulator.screenshot(&program(), &theme, 1.0);
+            let rgba = ::image::RgbaImage::from_raw(
+                screenshot.size.width,
+                screenshot.size.height,
+                screenshot.rgba.to_vec(),
+            )
+            .expect("rgba buffer");
+            let path = Path::new("target")
+                .join("gui-snapshots")
+                .join(format!("library-{}x{}.png", width as u32, height as u32));
+            std::fs::create_dir_all(path.parent().expect("folder")).expect("create folder");
+            rgba.save(&path).expect("write screenshot");
+
+            assert_eq!(
+                screenshot.size,
+                iced::Size::new(width as u32, height as u32)
+            );
+            assert!(path.is_file());
+        }
+    }
+
     fn pending(request: CloseRequest) -> PendingClose {
         PendingClose {
             id: window::Id::unique(),
@@ -4005,5 +4058,100 @@ mod tests {
         simulator
             .find(String::from("🔇"))
             .expect("the muted button must show a crossed-out speaker");
+    }
+
+    fn library_track(title: &str) -> Track {
+        Track {
+            id: 1,
+            path: format!("/music/{title}.mp3"),
+            title: title.to_owned(),
+            artist: String::from("Band"),
+            album: String::from("Album"),
+            genre: String::new(),
+            year: None,
+            duration_ms: 1_000,
+            added_at: 0,
+            cover_kind: String::from("none"),
+            cover_ref: None,
+            weight: 1.0,
+            favorite: false,
+            disliked: false,
+            lyrics_path: None,
+            replay_gain: None,
+            replay_peak: None,
+            replay_checked: false,
+            missing: false,
+        }
+    }
+
+    #[test]
+    fn title_column_visible_at_default_width() {
+        let mut app = App::for_tests();
+        app.tracks = vec![library_track("Hidden Song")];
+        let window = window::Id::unique();
+
+        let mut simulator = iced_test::Simulator::new(view(&app, window));
+        let title = simulator
+            .find(String::from("Hidden Song"))
+            .expect("the track title must be on screen");
+        assert!(
+            title.bounds().width > 0.0,
+            "the title column must have width, got {}",
+            title.bounds().width
+        );
+        simulator
+            .find(iced_test::selector::id("sort-title"))
+            .expect("the title header must be visible");
+    }
+
+    #[test]
+    fn right_card_visible() {
+        let mut app = App::for_tests();
+        app.layout.now_playing_card = true;
+        app.layout.equalizer = String::from("hidden");
+        let window = window::Id::unique();
+
+        app.window_size = iced::Size::new(1100.0, 680.0);
+        {
+            let mut narrow = iced_test::Simulator::new(view(&app, window));
+            assert!(
+                narrow
+                    .find(iced_test::selector::id("now-playing-card"))
+                    .is_err(),
+                "the right card must hide in a narrow window"
+            );
+        }
+
+        app.window_size = iced::Size::new(1600.0, 680.0);
+        let mut wide = iced_test::Simulator::new(view(&app, window));
+        assert!(
+            wide.find(iced_test::selector::id("now-playing-card"))
+                .is_ok(),
+            "the right card must appear in a wide window"
+        );
+    }
+
+    #[test]
+    fn sidebar_icons_mode() {
+        let mut app = App::for_tests();
+        let window = window::Id::unique();
+
+        app.window_size = iced::Size::new(900.0, 680.0);
+        {
+            let mut narrow = iced_test::Simulator::new(view(&app, window));
+            assert!(
+                narrow.find(String::from("Плейлисты")).is_err(),
+                "labels must collapse into icons in a narrow window"
+            );
+            let sidebar = narrow
+                .find(iced_test::selector::id("sidebar"))
+                .expect("sidebar");
+            assert_eq!(sidebar.bounds().width, 72.0);
+        }
+
+        app.window_size = iced::Size::new(1600.0, 680.0);
+        let mut wide = iced_test::Simulator::new(view(&app, window));
+        wide.find(String::from("Плейлисты"))
+            .expect("the sidebar must show labels in a wide window");
     }
 }

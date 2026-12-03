@@ -244,7 +244,7 @@
   "242": "MixerDeviceSink",
   "243": "Player",
   "244": "Message",
-  "245": "probe.rs",
+  "245": "Spectrum",
   "246": "AtomicU32",
   "247": "MixerDeviceSink",
   "248": "Player",
@@ -256,13 +256,15 @@
   "254": "path",
   "255": "tags.rs",
   "256": "scan.rs",
-  "257": "Player",
+  "257": "weights.rs",
   "258": "Requirement: Sidebar Side Applies To Every Screen",
   "259": "Receiver",
   "260": "paths.rs",
-  "261": "EqualizerSource<S>",
+  "261": "Change: ui-fixes — рабочие элементы управления и адаптивная раскладка",
   "262": "GroupSummary",
   "263": "restored_weight",
-  "264": "PlaylistTracks",
-  "265": "ResolvePaths"
+  "264": "ADDED Requirements",
+  "265": "Requirement: Output Device List In Settings",
+  "266": "Design — ui-fixes",
+  "267": "Tasks — ui-fixes"
 }
