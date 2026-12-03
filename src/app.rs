@@ -1867,6 +1867,10 @@ fn library_view(app: &App) -> Element<'_, Message> {
     with_sidebar(app, main.into())
 }
 
+fn has_column(app: &App, name: &str) -> bool {
+    app.layout.columns.iter().any(|column| column == name)
+}
+
 fn nav_glyph(label: Key) -> &'static str {
     match label {
         Key::Library => "♪",
@@ -2144,27 +2148,43 @@ enum ListKind {
 }
 
 fn track_table<'a>(app: &'a App, tracks: &'a [Track], kind: ListKind) -> Element<'a, Message> {
-    let header = row![
+    let mut header = row![
         text(app.t(Key::TrackTitle))
             .size(13)
             .color(app.palette.muted)
-            .width(Fill),
-        text(app.t(Key::Artist))
-            .size(13)
-            .color(app.palette.muted)
-            .width(Length::Fixed(160.0)),
-        text(app.t(Key::Album))
-            .size(13)
-            .color(app.palette.muted)
-            .width(Length::Fixed(200.0)),
-        text(app.t(Key::Duration))
-            .size(13)
-            .color(app.palette.muted)
-            .width(Length::Fixed(70.0)),
-        text("").size(13).width(Length::Fixed(210.0)),
-    ]
-    .spacing(10)
-    .padding([0, 10]);
+            .width(Fill)
+    ];
+
+    if has_column(app, "artist") {
+        header = header.push(
+            text(app.t(Key::Artist))
+                .size(13)
+                .color(app.palette.muted)
+                .width(Length::Fixed(160.0)),
+        );
+    }
+
+    if has_column(app, "album") {
+        header = header.push(
+            text(app.t(Key::Album))
+                .size(13)
+                .color(app.palette.muted)
+                .width(Length::Fixed(200.0)),
+        );
+    }
+
+    if has_column(app, "duration") {
+        header = header.push(
+            text(app.t(Key::Duration))
+                .size(13)
+                .color(app.palette.muted)
+                .width(Length::Fixed(70.0)),
+        );
+    }
+
+    header = header.push(text("").size(13).width(Length::Fixed(210.0)));
+
+    let header = header.spacing(10).padding([0, 10]);
 
     let mut list = column![header].spacing(4).width(Fill);
 
@@ -2291,29 +2311,43 @@ fn track_row<'a>(
         }
     }
 
-    let line = row![
+    let mut line = row![
         cover(app, track, cover_size),
         text(title).size(title_size).width(Fill),
-        text(artist)
+    ];
+
+    if has_column(app, "artist") {
+        line = line.push(
+            text(artist)
+                .size(meta_size)
+                .color(app.palette.muted)
+                .width(Length::Fixed(160.0)),
+        );
+    }
+
+    if has_column(app, "album") {
+        line = line.push(
+            text(if track.album.is_empty() {
+                app.t(Key::UnknownAlbum)
+            } else {
+                &track.album
+            })
             .size(meta_size)
             .color(app.palette.muted)
-            .width(Length::Fixed(160.0)),
-        text(if track.album.is_empty() {
-            app.t(Key::UnknownAlbum)
-        } else {
-            &track.album
-        })
-        .size(meta_size)
-        .color(app.palette.muted)
-        .width(Length::Fixed(200.0)),
-        text(duration)
-            .size(meta_size)
-            .color(app.palette.muted)
-            .width(Length::Fixed(70.0)),
-    ]
-    .spacing(10)
-    .align_y(Alignment::Center)
-    .width(Fill);
+            .width(Length::Fixed(200.0)),
+        );
+    }
+
+    if has_column(app, "duration") {
+        line = line.push(
+            text(duration)
+                .size(meta_size)
+                .color(app.palette.muted)
+                .width(Length::Fixed(70.0)),
+        );
+    }
+
+    let line = line.spacing(10).align_y(Alignment::Center).width(Fill);
 
     let info = mouse_area(line)
         .on_press(message)
