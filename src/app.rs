@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use iced::widget::{
     Id, Stack, button, column, container, image, mouse_area, pick_list, row, scrollable, slider,
-    space, text, text_input,
+    space, text, text_input, vertical_slider,
 };
 use iced::{
     Alignment, Background, Border, Color, ContentFit, Element, Fill, Length, Subscription, Task,
@@ -13,7 +13,9 @@ use iced::{
 };
 
 use crate::audio::engine::{Command, Engine, Event as AudioEvent, PlaybackState};
+use crate::audio::equalizer::{EqSettings, PRESETS};
 use crate::audio::queue::{QueueTrack, Repeat};
+use crate::audio::visualizer::BANDS as SPECTRUM_BANDS;
 use crate::i18n::{self, Key, Lang};
 use crate::library::{
     GroupSummary, Library, LibraryEvent, PlayEvent, PlaylistSummary, SortKey, Track, TrackFilter,
@@ -80,6 +82,8 @@ pub struct App {
     new_playlist: String,
     active_playlist: Option<i64>,
     delete_armed: bool,
+    spectrum: [f32; SPECTRUM_BANDS],
+    eq_name: String,
     lyrics: Option<LyricsDoc>,
     lyrics_track: Option<String>,
     lyrics_target: Option<String>,
@@ -132,6 +136,12 @@ pub enum Message {
     LrcPicked(Option<PathBuf>),
     LyricsLoaded { path: String, doc: LyricsDoc },
     ToggleDislikeMode,
+    EqToggle,
+    EqBand(usize, f32),
+    EqPreset(String),
+    EqName(String),
+    EqSavePreset,
+    Spectrum,
     ToggleLang,
     ToggleHotkeys,
     ToggleEq,
@@ -165,6 +175,10 @@ fn boot() -> (App, Task<Message>) {
     engine.send(Command::SetExcludeDisliked(
         settings.dislike_mode == "exclude",
     ));
+    engine.send(Command::SetEq {
+        enabled: settings.eq_enabled,
+        gains: settings.eq_array(),
+    });
 
     let onboarding = settings.folders.is_empty();
     let mut app = App {
@@ -194,6 +208,8 @@ fn boot() -> (App, Task<Message>) {
         new_playlist: String::new(),
         active_playlist: None,
         delete_armed: false,
+        spectrum: [0.0; SPECTRUM_BANDS],
+        eq_name: String::new(),
         lyrics: None,
         lyrics_track: None,
         lyrics_target: None,
@@ -475,6 +491,70 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.send(Command::SetExcludeDisliked(
                 app.settings.dislike_mode == "exclude",
             ));
+            Task::none()
+        }
+        Message::EqToggle => {
+            app.settings.eq_enabled = !app.settings.eq_enabled;
+            settings::save(&app.settings);
+            app.send(Command::SetEq {
+                enabled: app.settings.eq_enabled,
+                gains: app.settings.eq_array(),
+            });
+            Task::none()
+        }
+        Message::EqBand(index, gain) => {
+            if index < 10 {
+                app.settings.eq_gains.resize(10, 0.0);
+                app.settings.eq_gains[index] = gain.clamp(-12.0, 12.0);
+                settings::save(&app.settings);
+                app.send(Command::SetEq {
+                    enabled: app.settings.eq_enabled,
+                    gains: app.settings.eq_array(),
+                });
+            }
+            Task::none()
+        }
+        Message::EqPreset(name) => {
+            let gains = EqSettings::preset(&name).or_else(|| {
+                app.settings.eq_presets.get(&name).map(|gains| {
+                    let mut array = [0.0; 10];
+                    for (slot, value) in array.iter_mut().zip(gains.iter()) {
+                        *slot = *value;
+                    }
+                    array
+                })
+            });
+
+            if let Some(gains) = gains {
+                app.settings.eq_gains = gains.to_vec();
+                settings::save(&app.settings);
+                app.send(Command::SetEq {
+                    enabled: app.settings.eq_enabled,
+                    gains,
+                });
+            }
+            Task::none()
+        }
+        Message::EqName(value) => {
+            app.eq_name = value;
+            Task::none()
+        }
+        Message::EqSavePreset => {
+            let name = app.eq_name.trim().to_owned();
+
+            if !name.is_empty() {
+                app.settings
+                    .eq_presets
+                    .insert(name, app.settings.eq_gains.clone());
+                app.eq_name.clear();
+                settings::save(&app.settings);
+            }
+            Task::none()
+        }
+        Message::Spectrum => {
+            if let Some(engine) = &app.engine {
+                app.spectrum = engine.spectrum();
+            }
             Task::none()
         }
         Message::PickLyrics => {
@@ -962,6 +1042,10 @@ fn subscription(app: &App) -> Subscription<Message> {
         subscriptions.push(iced::keyboard::listen().map(Message::Key));
     }
 
+    if app.screen == Screen::NowPlaying {
+        subscriptions.push(iced::time::every(Duration::from_millis(33)).map(|_| Message::Spectrum));
+    }
+
     Subscription::batch(subscriptions)
 }
 
@@ -1379,7 +1463,7 @@ fn library_content(app: &App) -> Element<'_, Message> {
         right = right.push(equalizer_card(app));
     }
 
-    row![table, container(right).width(300)]
+    row![table, container(scrollable(right)).width(300)]
         .spacing(14)
         .height(Fill)
         .into()
@@ -1699,45 +1783,79 @@ fn now_playing_card(app: &App) -> Element<'_, Message> {
 }
 
 fn equalizer_card(app: &App) -> Element<'_, Message> {
-    let levels = [30.0, 46.0, 60.0, 52.0, 44.0, 38.0, 34.0, 30.0, 26.0, 22.0];
+    let mut sliders = row![].spacing(2).align_y(Alignment::End);
 
-    let mut bars = row![]
-        .spacing(8)
-        .align_y(Alignment::End)
-        .height(Length::Fixed(80.0));
+    for (index, frequency) in crate::audio::equalizer::BANDS.iter().enumerate() {
+        let gain = app.settings.eq_gains.get(index).copied().unwrap_or(0.0);
+        let label = if *frequency >= 1000.0 {
+            format!("{}k", (*frequency / 1000.0) as u32)
+        } else {
+            format!("{}", *frequency as u32)
+        };
 
-    for level in levels {
-        bars = bars.push(
-            container(text(""))
-                .width(10)
-                .height(Length::Fixed(level))
-                .style(|_theme| container::Style {
-                    background: Some(Background::Color(app.palette.accent)),
-                    border: Border {
-                        radius: 4.0.into(),
-                        ..Border::default()
-                    },
-                    ..container::Style::default()
-                }),
+        sliders = sliders.push(
+            column![
+                vertical_slider(-12.0..=12.0, gain, move |value| Message::EqBand(
+                    index, value
+                ))
+                .height(90)
+                .width(14),
+                text(label).size(9).color(app.palette.muted),
+            ]
+            .spacing(2)
+            .align_x(Alignment::Center)
+            .width(Fill),
         );
     }
+
+    let mut preset_names: Vec<String> =
+        PRESETS.iter().map(|(name, _)| (*name).to_owned()).collect();
+    preset_names.extend(app.settings.eq_presets.keys().cloned());
+
+    let presets = pick_list(preset_names, None::<String>, Message::EqPreset)
+        .placeholder(app.t(Key::EqPreset))
+        .padding(5)
+        .text_size(12)
+        .width(Fill);
+
+    let save = row![
+        text_input(app.t(Key::EqPresetName), &app.eq_name)
+            .on_input(Message::EqName)
+            .on_submit(Message::EqSavePreset)
+            .padding(6)
+            .width(Fill)
+            .style(theme::search(&app.palette)),
+        button(text("＋").size(14))
+            .on_press(Message::EqSavePreset)
+            .padding(6)
+            .style(theme::ghost_button(&app.palette)),
+    ]
+    .spacing(4)
+    .align_y(Alignment::Center);
 
     container(
         column![
             row![
                 text(app.t(Key::Equalizer)).size(16),
                 space::horizontal(),
+                button(text(app.t(Key::EqBypass)).size(11))
+                    .on_press(Message::EqToggle)
+                    .padding([4, 8])
+                    .style(theme::tab(&app.palette, app.settings.eq_enabled)),
                 button(text("✕").size(13))
                     .on_press(Message::ToggleEq)
                     .padding(4)
                     .style(theme::ghost_button(&app.palette)),
-            ],
-            bars,
-            text("Rock").size(13).color(app.palette.muted),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+            sliders,
+            presets,
+            save,
         ]
-        .spacing(10),
+        .spacing(8),
     )
-    .padding(16)
+    .padding(14)
     .width(Fill)
     .style(theme::panel(&app.palette))
     .into()
@@ -1934,20 +2052,19 @@ fn onboarding_view(app: &App) -> Element<'_, Message> {
 }
 
 fn now_playing_view(app: &App) -> Element<'_, Message> {
-    let levels = [
-        40.0, 70.0, 110.0, 150.0, 120.0, 90.0, 140.0, 170.0, 100.0, 60.0, 80.0, 130.0,
-    ];
-    let mut bars = row![].spacing(10).align_y(Alignment::End).height(Fill);
+    let mut bars = row![].spacing(4).align_y(Alignment::End).height(Fill);
 
-    for level in levels {
+    for level in app.spectrum {
+        let height = 8.0 + level * 220.0;
+
         bars = bars.push(
             container(text(""))
-                .width(14)
-                .height(Length::Fixed(level))
+                .width(Fill)
+                .height(Length::Fixed(height))
                 .style(|_theme| container::Style {
                     background: Some(Background::Color(app.palette.accent)),
                     border: Border {
-                        radius: 6.0.into(),
+                        radius: 4.0.into(),
                         ..Border::default()
                     },
                     ..container::Style::default()

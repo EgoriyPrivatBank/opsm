@@ -86,6 +86,9 @@ pub enum Key {
     FileMissing,
     PlaylistNameRequired,
     LyricsHint,
+    EqPreset,
+    EqPresetName,
+    EqBypass,
 }
 
 pub fn text(lang: Lang, key: Key) -> &'static str {
@@ -158,6 +161,9 @@ fn ru(key: Key) -> &'static str {
         Key::FileMissing => "Файл не найден",
         Key::PlaylistNameRequired => "Введите название плейлиста",
         Key::LyricsHint => "Положите .lrc рядом с треком или загрузите вручную",
+        Key::EqPreset => "Пресет",
+        Key::EqPresetName => "Название пресета",
+        Key::EqBypass => "Вкл/выкл",
     }
 }
 
@@ -224,5 +230,8 @@ fn en(key: Key) -> &'static str {
         Key::FileMissing => "File not found",
         Key::PlaylistNameRequired => "Enter a playlist name",
         Key::LyricsHint => "Put an .lrc next to the track or load one manually",
+        Key::EqPreset => "Preset",
+        Key::EqPresetName => "Preset name",
+        Key::EqBypass => "On/off",
     }
 }

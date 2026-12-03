@@ -2,6 +2,7 @@
 //! thread, so the UI never blocks on the disk or the sound card.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -9,8 +10,10 @@ use crossbeam_channel::{Receiver, Sender};
 use rodio::{MixerDeviceSink, Player};
 
 use crate::audio::device;
+use crate::audio::equalizer::{EqSettings, EqShared, EqualizerSource};
 use crate::audio::queue::{Queue, QueueTrack, Repeat};
 use crate::audio::source;
+use crate::audio::visualizer::{BANDS as SPECTRUM_BANDS, Spectrum};
 use crate::smart::weights;
 
 const STATE_INTERVAL: Duration = Duration::from_millis(100);
@@ -41,6 +44,10 @@ pub enum Command {
         disliked: bool,
     },
     SetExcludeDisliked(bool),
+    SetEq {
+        enabled: bool,
+        gains: [f32; 10],
+    },
     SwitchDevice(String),
     Shutdown,
 }
@@ -77,6 +84,7 @@ pub enum Event {
 pub struct Engine {
     commands: Sender<Command>,
     events: Receiver<Event>,
+    spectrum: Arc<Spectrum>,
     handle: Option<JoinHandle<()>>,
 }
 
@@ -84,15 +92,19 @@ impl Engine {
     pub fn spawn() -> Self {
         let (commands, command_receiver) = crossbeam_channel::unbounded();
         let (event_sender, events) = crossbeam_channel::unbounded();
+        let eq = EqShared::new(&EqSettings::default());
+        let spectrum = Spectrum::new();
 
+        let (thread_eq, thread_spectrum) = (eq.clone(), spectrum.clone());
         let handle = thread::Builder::new()
             .name(String::from("opsm-audio"))
-            .spawn(move || run(command_receiver, event_sender))
+            .spawn(move || run(command_receiver, event_sender, thread_eq, thread_spectrum))
             .expect("failed to spawn audio thread");
 
         Self {
             commands,
             events,
+            spectrum,
             handle: Some(handle),
         }
     }
@@ -103,6 +115,10 @@ impl Engine {
 
     pub fn events(&self) -> &Receiver<Event> {
         &self.events
+    }
+
+    pub fn spectrum(&self) -> [f32; SPECTRUM_BANDS] {
+        self.spectrum.levels()
     }
 }
 
@@ -116,8 +132,13 @@ impl Drop for Engine {
     }
 }
 
-fn run(commands: Receiver<Command>, events: Sender<Event>) {
-    let mut audio = Audio::new(events);
+fn run(
+    commands: Receiver<Command>,
+    events: Sender<Event>,
+    eq: Arc<EqShared>,
+    spectrum: Arc<Spectrum>,
+) {
+    let mut audio = Audio::new(events, eq, spectrum);
 
     loop {
         crossbeam_channel::select! {
@@ -145,10 +166,12 @@ struct Audio {
     duration: Option<Duration>,
     last_emit: Instant,
     events: Sender<Event>,
+    eq: Arc<EqShared>,
+    spectrum: Arc<Spectrum>,
 }
 
 impl Audio {
-    fn new(events: Sender<Event>) -> Self {
+    fn new(events: Sender<Event>, eq: Arc<EqShared>, spectrum: Arc<Spectrum>) -> Self {
         Self {
             sink: None,
             player: None,
@@ -160,6 +183,8 @@ impl Audio {
             duration: None,
             last_emit: Instant::now(),
             events,
+            eq,
+            spectrum,
         }
     }
 
@@ -292,6 +317,9 @@ impl Audio {
             Command::SetExcludeDisliked(exclude) => {
                 self.queue.set_exclude_disliked(exclude);
             }
+            Command::SetEq { enabled, gains } => {
+                self.eq.set(&EqSettings { enabled, gains });
+            }
             Command::SwitchDevice(name) => {
                 self.switch_device(&name);
             }
@@ -386,7 +414,11 @@ impl Audio {
 
                     let player = Player::connect_new(sink.mixer());
                     player.set_volume(self.effective_volume());
-                    player.append(decoded);
+                    player.append(EqualizerSource::new(
+                        decoded,
+                        self.eq.clone(),
+                        self.spectrum.clone(),
+                    ));
 
                     if position > Duration::ZERO {
                         let _ = player.try_seek(position);

@@ -1,5 +1,6 @@
 //! User settings stored in TOML next to the database.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,9 @@ pub struct Settings {
     pub volume: f32,
     /// `less` plays disliked tracks rarely, `exclude` keeps them out of shuffle.
     pub dislike_mode: String,
+    pub eq_enabled: bool,
+    pub eq_gains: Vec<f32>,
+    pub eq_presets: BTreeMap<String, Vec<f32>>,
 }
 
 impl Default for Settings {
@@ -25,7 +29,22 @@ impl Default for Settings {
             hotkeys: true,
             volume: 0.7,
             dislike_mode: String::from("less"),
+            eq_enabled: false,
+            eq_gains: vec![0.0; 10],
+            eq_presets: BTreeMap::new(),
         }
+    }
+}
+
+impl Settings {
+    pub fn eq_array(&self) -> [f32; 10] {
+        let mut gains = [0.0; 10];
+
+        for (slot, value) in gains.iter_mut().zip(self.eq_gains.iter()) {
+            *slot = *value;
+        }
+
+        gains
     }
 }
 

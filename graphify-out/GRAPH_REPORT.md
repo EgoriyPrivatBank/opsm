@@ -1,17 +1,17 @@
 # Graph Report - music-player-rust  (2026-12-03)
 
 ## Corpus Check
-- 99 files · ~85,810 words
+- 106 files · ~89,190 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 3)
 
 ## Summary
-- 2207 nodes · 3030 edges · 202 communities (175 shown, 27 thin omitted)
-- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 54 edges (avg confidence: 0.75)
+- 2309 nodes · 3208 edges · 211 communities (181 shown, 30 thin omitted)
+- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 53 edges (avg confidence: 0.75)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `7050d00d`
+- Built from commit: `75a35c0b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -50,7 +50,7 @@
 - ADDED Requirements
 - Requirements
 - Design — библиотека
-- engine.rs
+- Command
 - Design — архитектура OPSM
 - 1. `rodio` 0.23: устройство вывода, перечисление, выбор по имени, смена на ходу
 - 3. Два источника одновременно с независимой громкостью (кроссфейд)
@@ -156,7 +156,7 @@
 - tray.rs
 - SortKey
 - track_table
-- settings.rs
+- scan.rs
 - Задание: разработать плеер OPSM (Open Platform Sound Machine)
 - Design
 - Proposal
@@ -183,31 +183,38 @@
 - Requirement: Broken File Skips Neutral
 - Requirement: Dislike Mark
 - Requirement: Weight Update Persisted Before Restart
+- engine.rs
 - Tasks
 - Requirement: Frameless Window Resizing
 - Requirement: Equalizer Toggle State
-- scan.rs
-- .apply_play_event
-- tags.rs
-- path
+- Spectrum
+- equalizer.rs
+- weights.rs
+- Audio
 - Proposal
 - Design
 - Tasks
-- GroupSummary
+- audio_probe.rs
 - Requirement: Playback Mode Feedback
 - Requirement: Search Field Usable
 - Requirement: Queue Screen
+- source.rs
+- OPSM: тестирование GUI и разбор багов
+- Design
+- Proposal
+- Tasks
+- EqualizerSource<S>
 
 ## God Nodes (most connected - your core abstractions)
-1. `Message` - 94 edges
-2. `Key` - 67 edges
+1. `Message` - 100 edges
+2. `Key` - 70 edges
 3. `App` - 64 edges
 4. `LibraryEvent` - 36 edges
 5. `Library` - 35 edges
 6. `Db` - 35 edges
 7. `DbCommand` - 32 edges
-8. `run()` - 28 edges
-9. `Command` - 27 edges
+8. `Command` - 28 edges
+9. `run()` - 28 edges
 10. `Track` - 25 edges
 
 ## Surprising Connections (you probably didn't know these)
@@ -225,10 +232,10 @@
 ## Import Cycles
 - None detected.
 
-## Communities (202 total, 27 thin omitted)
+## Communities (211 total, 30 thin omitted)
 
 ### Community 0 - "probe.rs"
-Cohesion: 0.06
+Cohesion: 0.05
 Nodes (34): list(), open_default(), OutputDevice, boot(), check_crossfade(), check_devices(), check_opus(), main() (+26 more)
 
 ### Community 1 - "ADDED Requirements"
@@ -268,8 +275,8 @@ Cohesion: 0.06
 Nodes (34): ADDED Requirements, Purpose, Requirement: Lrc Timing And Offset, Requirement: Lyrics Source Priority, Requirement: Malformed Lrc Lines, Requirement: Manual Lrc Loading, Requirement: Missing Lyrics State, Requirement: Plain Text Lyrics (+26 more)
 
 ### Community 10 - "decode.rs"
-Cohesion: 0.08
-Nodes (23): both_sides_limit_the_fade(), fade_duration(), gains(), gains_clamp_out_of_range_progress(), gains_never_exceed_one(), secs(), short_track_shrinks_fade(), zero_disables_crossfade() (+15 more)
+Cohesion: 0.14
+Nodes (9): MAX_FRAME, new_decoder(), not_supported(), open_reader(), OPUS_CHANNELS, OPUS_RATE, OpusSource, scan_stream() (+1 more)
 
 ### Community 11 - "ADDED Requirements"
 Cohesion: 0.06
@@ -277,7 +284,7 @@ Nodes (34): ADDED Requirements, Purpose, Requirement: Adding Tracks to Playlists
 
 ### Community 12 - "Key"
 Cohesion: 0.03
-Nodes (61): Key, AddFolder, AddToPlaylist, Album, Appearance, Artist, Create, Delete (+53 more)
+Nodes (64): Key, AddFolder, AddToPlaylist, Album, Appearance, Artist, Create, Delete (+56 more)
 
 ### Community 13 - "Источники"
 Cohesion: 0.14
@@ -308,8 +315,8 @@ Cohesion: 0.06
 Nodes (33): Purpose, Requirement: Audio hot path, Requirement: Interface frame rate cap, Requirement: Lazy cover loading, Requirement: Low priority for background tasks, Requirement: Performance measurement, Requirement: Redraw only on changes, Requirement: Release build (+25 more)
 
 ### Community 20 - "db.rs"
-Cohesion: 0.15
-Nodes (21): aggregates_albums_and_artists(), escape_like(), favorite_dislike_and_weight_events_persist(), finds_duplicates_without_deleting_anything(), input(), manual_lyrics_path_is_stored(), playlist_name_cannot_be_empty(), remove_database() (+13 more)
+Cohesion: 0.13
+Nodes (23): aggregates_albums_and_artists(), escape_like(), finds_duplicates_without_deleting_anything(), input(), manual_lyrics_path_is_stored(), now(), playlist_name_cannot_be_empty(), remove_database() (+15 more)
 
 ### Community 21 - "10. Изменения 0.13 → 0.14, важные для плеера"
 Cohesion: 0.29
@@ -320,7 +327,7 @@ Cohesion: 0.29
 Nodes (7): 1.1. Метаданные и фичи, 1.2. Пакеты для Linux, 1.3. Точный API, 1.4. Windows: создаёт ли tray-icon своё скрытое окно?, 1.5. Официальный пример и интеграция с winit/iced, 1.6. Пункт меню с текущим треком и его обновление, 1. `tray-icon` 0.27.0
 
 ### Community 23 - "Queue"
-Cohesion: 0.13
+Cohesion: 0.14
 Nodes (23): all_excluded_stops_without_looping(), auto_advance_repeats_current_with_repeat_one(), dislike_update_reaches_shuffle(), excluded_tracks_are_never_picked(), next_at_end_stops_when_repeat_off(), next_at_end_wraps_when_repeat_all(), next_moves_to_following_track(), previous_at_start_wraps_only_with_repeat_all() (+15 more)
 
 ### Community 24 - "ADDED Requirements"
@@ -363,9 +370,9 @@ Nodes (22): distribution Specification, Purpose, Requirement: Application Name O
 Cohesion: 0.22
 Nodes (8): Design — библиотека, Дубликаты, Потоки, Проверка, Ревью этапа 3 и исправления, Сканирование, Схема, Теги и обложки
 
-### Community 34 - "engine.rs"
-Cohesion: 0.05
-Nodes (46): find(), Audio, Command, Next, Pause, Play, Previous, Seek (+38 more)
+### Community 34 - "Command"
+Cohesion: 0.11
+Nodes (19): Command, Next, Pause, Play, Previous, Seek, SetDisliked, SetEq (+11 more)
 
 ### Community 35 - "Design — архитектура OPSM"
 Cohesion: 0.15
@@ -408,8 +415,8 @@ Cohesion: 0.40
 Nodes (5): 4.1. Метаданные, 4.2. `bundled` и C-компилятор, 4.3. Основной API, 4.4. Потокобезопасность, 4. `rusqlite` 0.43.0
 
 ### Community 45 - "Db"
-Cohesion: 0.18
-Nodes (7): checked_name(), Db, playlists_keep_order_and_surface_missing_files(), refresh_playlist(), refresh_playlists(), run(), send_track()
+Cohesion: 0.13
+Nodes (9): checked_name(), Db, favorite_dislike_and_weight_events_persist(), playlists_keep_order_and_surface_missing_files(), refresh_playlist(), refresh_playlists(), run(), send_track() (+1 more)
 
 ### Community 46 - "Proposal"
 Cohesion: 0.25
@@ -700,24 +707,24 @@ Cohesion: 0.33
 Nodes (5): 1. База, 2. Сканирование и теги, 3. Проверка, Tasks, Workflow follow-up
 
 ### Community 133 - "Message"
-Cohesion: 0.05
-Nodes (46): library_header(), Message, AddToPlaylist, CloseApp, Closed, CreatePlaylist, CycleRepeat, DeletePlaylist (+38 more)
+Cohesion: 0.04
+Nodes (48): Message, AddToPlaylist, CloseApp, Closed, CreatePlaylist, CycleRepeat, DeletePlaylist, DismissError (+40 more)
 
 ### Community 134 - "lyrics.rs"
 Cohesion: 0.14
-Nodes (25): applies_offset_to_every_line(), expands_multiple_timestamps_per_line(), finds_current_line(), from_lrc(), from_tag(), ignores_byte_order_mark_before_first_timestamp(), line_at(), load() (+17 more)
+Nodes (26): lyrics(), applies_offset_to_every_line(), expands_multiple_timestamps_per_line(), finds_current_line(), from_lrc(), from_tag(), ignores_byte_order_mark_before_first_timestamp(), line_at() (+18 more)
 
 ### Community 135 - "app.rs"
-Cohesion: 0.23
-Nodes (18): cover(), error_banner(), favorites_view(), library_view(), lyrics_panel(), StartResize, now_playing_card(), now_playing_view() (+10 more)
+Cohesion: 0.20
+Nodes (21): cover(), equalizer_card(), error_banner(), favorites_view(), library_content(), library_view(), lyrics_panel(), StartResize (+13 more)
 
 ### Community 136 - "App"
-Cohesion: 0.29
-Nodes (5): App, boot(), queue_start(), update(), Track
+Cohesion: 0.28
+Nodes (6): App, boot(), queue_start(), update(), Track, save()
 
 ### Community 137 - "text"
-Cohesion: 0.17
-Nodes (12): equalizer_card(), library_content(), play_button(), summary_table(), transport_button(), window_button(), en(), Lang (+4 more)
+Cohesion: 0.15
+Nodes (13): library_header(), SortChanged, TabSelected, play_button(), tabs(), transport_button(), window_button(), en() (+5 more)
 
 ### Community 138 - "Design — интерфейс"
 Cohesion: 0.22
@@ -748,28 +755,28 @@ Cohesion: 0.16
 Nodes (22): main(), wait_albums(), wait_artists(), wait_duplicates(), wait_for(), wait_genres(), wait_scan(), wait_tracks() (+14 more)
 
 ### Community 149 - "DbCommand"
-Cohesion: 0.09
-Nodes (20): DbCommand, AddToPlaylist, Albums, ApplyPlayEvent, Artists, Batch, BeginScan, CreatePlaylist (+12 more)
+Cohesion: 0.08
+Nodes (21): DbCommand, AddToPlaylist, Albums, ApplyPlayEvent, Artists, Batch, BeginScan, CreatePlaylist (+13 more)
 
 ### Community 150 - "Library"
-Cohesion: 0.09
-Nodes (3): DeletePlaylist, Tracks, Library
+Cohesion: 0.10
+Nodes (5): DuplicateGroup, Library, PlayEvent, Finish, Skip
 
 ### Community 151 - "tray.rs"
-Cohesion: 0.18
+Cohesion: 0.26
 Nodes (10): icon_rgba(), pump_messages(), run(), spawn(), Tray, TrayCommand, Next, PlayPause (+2 more)
 
 ### Community 152 - "SortKey"
-Cohesion: 0.14
-Nodes (11): DuplicateGroup, PlaylistSummary, SortKey, AddedAt, Album, Artist, Duration, Genre (+3 more)
+Cohesion: 0.17
+Nodes (10): Tracks, SortKey, AddedAt, Album, Artist, Duration, Genre, Title (+2 more)
 
 ### Community 153 - "track_table"
 Cohesion: 0.14
 Nodes (15): format_duration(), ListKind, Favorites, Library, Playlist, Queue, FavoritePressed, PlaylistPressed (+7 more)
 
-### Community 154 - "settings.rs"
-Cohesion: 0.22
-Nodes (8): covers_dir(), data_dir(), database_path(), portable_dir(), file(), load(), save(), Settings
+### Community 154 - "scan.rs"
+Cohesion: 0.07
+Nodes (22): CoverStore, fingerprint(), SIDECAR_NAMES, BATCH_SIZE, metadata(), scan(), send_batch(), spawn() (+14 more)
 
 ### Community 155 - "Задание: разработать плеер OPSM (Open Platform Sound Machine)"
 Cohesion: 0.15
@@ -804,8 +811,8 @@ Cohesion: 0.22
 Nodes (8): 1. Уже написано до изменения, 2. Схема и миграция SQLite, 3. Веса в воспроизведении, 4. Плейлисты, избранное, нелюбимые в интерфейсе, 5. Тексты в интерфейсе, 6. Проверка этапа, Tasks, Workflow follow-up
 
 ### Community 163 - "Статус OPSM"
-Cohesion: 0.20
-Nodes (9): Готово, Для ручной проверки, Известные проблемы, Исправления поиска, навигации и режимов, Исправления после проверки пользователем, Исходное состояние, Проверено в запущенной программе, Ревью и исправления (+1 more)
+Cohesion: 0.18
+Nodes (10): Готово, Для ручной проверки, Известные проблемы, Исправления поиска, навигации и режимов, Исправления после проверки пользователем, Исходное состояние, Проверено в запущенной программе, Ревью и исправления (+2 more)
 
 ### Community 164 - "Proposal"
 Cohesion: 0.25
@@ -857,7 +864,7 @@ Nodes (4): Requirement: Weighted Random Selection, Scenario: Equal weights give 
 
 ### Community 176 - "app.rs"
 Cohesion: 0.08
-Nodes (4): PlaylistChoice, repeat_button(), subscription(), toggle_button()
+Nodes (6): PlaylistChoice, repeat_button(), subscription(), toggle_button(), PlaybackState, PlaylistSummary
 
 ### Community 177 - "Requirement: All Tracks Excluded"
 Cohesion: 0.67
@@ -875,6 +882,10 @@ Nodes (3): Requirement: Dislike Mark, Scenario: Dislike keeps metadata, Scenario
 Cohesion: 0.67
 Nodes (3): Requirement: Weight Update Persisted Before Restart, Scenario: Broken file does not write weight, Scenario: Skip then restart
 
+### Community 181 - "engine.rs"
+Cohesion: 0.16
+Nodes (8): Engine, Event, Error, Played, State, TrackChanged, run(), STATE_INTERVAL
+
 ### Community 188 - "Tasks"
 Cohesion: 0.33
 Nodes (5): 1. Изменение размера окна, 2. Состояние кнопок, 3. Проверка, Tasks, Workflow follow-up
@@ -887,21 +898,17 @@ Nodes (4): Requirement: Frameless Window Resizing, Scenario: Bottom-right corner
 Cohesion: 0.67
 Nodes (3): Requirement: Equalizer Toggle State, Scenario: Hide the card, Scenario: Show the card again
 
-### Community 191 - "scan.rs"
-Cohesion: 0.28
-Nodes (7): BATCH_SIZE, metadata(), scan(), send_batch(), spawn(), supported(), walk()
+### Community 191 - "Spectrum"
+Cohesion: 0.18
+Nodes (9): Analyzer, BANDS, feed_sine(), fft(), FFT_SIZE, levels_are_smoothed_downward(), silence_is_flat(), sine_lands_in_one_band() (+1 more)
 
-### Community 192 - ".apply_play_event"
-Cohesion: 0.17
-Nodes (6): now(), restored_weight(), track_from_row(), PlayEvent, Finish, Skip
+### Community 192 - "equalizer.rs"
+Cohesion: 0.12
+Nodes (12): BANDS, Biquad, boost_raises_level_at_band_frequency(), bypass_keeps_signal_unchanged(), EqSettings, EqShared, Equalizer, EqualizerSource (+4 more)
 
-### Community 193 - "tags.rs"
-Cohesion: 0.26
-Nodes (6): file_title(), lyrics(), read(), TagInfo, text(), year()
-
-### Community 194 - "path"
-Cohesion: 0.23
-Nodes (3): CoverStore, fingerprint(), SIDECAR_NAMES
+### Community 193 - "weights.rs"
+Cohesion: 0.13
+Nodes (21): both_sides_limit_the_fade(), fade_duration(), gains(), gains_clamp_out_of_range_progress(), gains_never_exceed_one(), secs(), short_track_shrinks_fade(), zero_disables_crossfade() (+13 more)
 
 ### Community 195 - "Proposal"
 Cohesion: 0.25
@@ -915,6 +922,10 @@ Nodes (5): Context, Decisions, Design, Goals / Non-Goals, Risks / Trade-offs
 Cohesion: 0.33
 Nodes (5): 1. Поиск и перетаскивание, 2. Навигация и режимы, 3. Проверка, Tasks, Workflow follow-up
 
+### Community 198 - "audio_probe.rs"
+Cohesion: 0.25
+Nodes (5): find(), collect(), file_name(), main(), print_event()
+
 ### Community 199 - "Requirement: Playback Mode Feedback"
 Cohesion: 0.50
 Nodes (4): Requirement: Playback Mode Feedback, Scenario: Repeat off, Scenario: Repeat one, Scenario: Shuffle on
@@ -927,10 +938,30 @@ Nodes (4): Requirement: Search Field Usable, Scenario: Clear the query, Scenario
 Cohesion: 0.67
 Nodes (3): Requirement: Queue Screen, Scenario: Смена порядка перетаскиванием, Scenario: Удаление трека из очереди
 
+### Community 202 - "source.rs"
+Cohesion: 0.39
+Nodes (6): open(), open_opus(), open_symphonia(), opens_generated_wav_with_duration(), SUPPORTED_EXTENSIONS, write_wav()
+
+### Community 203 - "OPSM: тестирование GUI и разбор багов"
+Cohesion: 0.25
+Nodes (7): 0. Проверка основы, 1. Журнал действий (сделать первым), 2. Уровни тестов, 3. Правило для каждого бага, 4. Что проверяю я вручную, 5. Порядок, OPSM: тестирование GUI и разбор багов
+
+### Community 204 - "Design"
+Cohesion: 0.25
+Nodes (7): Context, Decisions, Design, Goals / Non-Goals, Migration Plan, Open Questions, Risks / Trade-offs
+
+### Community 205 - "Proposal"
+Cohesion: 0.25
+Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
+
+### Community 206 - "Tasks"
+Cohesion: 0.29
+Nodes (6): 1. Эквалайзер, 2. Визуализатор, 3. Crossfade и ReplayGain, 4. Проверка, Tasks, Workflow follow-up
+
 ## Knowledge Gaps
-- **186 isolated node(s):** `All`, `Albums`, `Artists`, `Genres`, `Library` (+181 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1362 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **27 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **196 isolated node(s):** `All`, `Albums`, `Artists`, `Genres`, `Library` (+191 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1413 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **30 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
@@ -938,14 +969,14 @@ _Questions this graph is uniquely positioned to answer:_
 - **Why does `Key` connect `Key` to `app.rs`, `text`, `probe.rs`, `app.rs`?**
   _High betweenness centrality (0.020) - this node is a cross-community bridge._
 - **What connects `All`, `Albums`, `Artists` to the rest of the system?**
-  _186 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _196 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `probe.rs` be split into smaller, more focused modules?**
-  _Cohesion score 0.05839727195225917 - nodes in this community are weakly interconnected._
-- **Why does `Message` connect `Message` to `engine.rs`, `lyrics.rs`, `app.rs`, `App`, `text`, `Screen`, `Tab`, `app.rs`, `SortKey`, `track_table`?**
-  _High betweenness centrality (0.012) - this node is a cross-community bridge._
+  _Cohesion score 0.054773082942097026 - nodes in this community are weakly interconnected._
+- **Why does `Message` connect `Message` to `lyrics.rs`, `app.rs`, `App`, `text`, `Screen`, `Tab`, `app.rs`, `engine.rs`, `SortKey`, `track_table`?**
+  _High betweenness centrality (0.013) - this node is a cross-community bridge._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
   _Cohesion score 0.043478260869565216 - nodes in this community are weakly interconnected._
-- **Why does `Library` connect `Library` to `.apply_play_event`, `path`, `library_scan.rs`, `App`, `app.rs`, `LibraryEvent`, `DbCommand`, `db.rs`, `SortKey`?**
-  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **Why does `Library` connect `Library` to `equalizer.rs`, `library_scan.rs`, `App`, `Db`, `app.rs`, `LibraryEvent`, `DbCommand`, `db.rs`, `SortKey`, `scan.rs`?**
+  _High betweenness centrality (0.010) - this node is a cross-community bridge._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
   _Cohesion score 0.043478260869565216 - nodes in this community are weakly interconnected._
