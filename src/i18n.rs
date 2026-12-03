@@ -95,6 +95,7 @@ pub enum Key {
     BlackList,
     Notifications,
     ReloadTheme,
+    TrayAndGames,
 }
 
 pub fn text(lang: Lang, key: Key) -> &'static str {
@@ -176,6 +177,7 @@ fn ru(key: Key) -> &'static str {
         Key::BlackList => "Чёрный список игр (через запятую)",
         Key::Notifications => "Уведомления",
         Key::ReloadTheme => "Перезагрузить тему",
+        Key::TrayAndGames => "Трей и игры",
     }
 }
 
@@ -251,5 +253,6 @@ fn en(key: Key) -> &'static str {
         Key::BlackList => "Game blacklist (comma-separated)",
         Key::Notifications => "Notifications",
         Key::ReloadTheme => "Reload theme",
+        Key::TrayAndGames => "Tray and games",
     }
 }

@@ -2111,11 +2111,13 @@ fn library_content(app: &App) -> Element<'_, Message> {
         right = right.push(now_playing_card(app));
     }
 
-    if app.eq_open {
+    let eq_visible = app.layout.equalizer == "docked" || app.eq_open;
+
+    if eq_visible {
         right = right.push(equalizer_card(app));
     }
 
-    let show_card = app.layout.now_playing_card || app.eq_open;
+    let show_card = app.layout.now_playing_card || eq_visible;
 
     if !show_card {
         return table;
@@ -3002,10 +3004,27 @@ fn settings_view(app: &App) -> Element<'_, Message> {
         );
     }
 
+    let heading = |key: Key| -> Element<'_, Message> {
+        text(app.t(key)).size(20).color(app.palette.muted).into()
+    };
+
+    let game_mode = button(text(format!(
+        "{}: {}",
+        app.t(Key::GameMode),
+        if app.game_mode { "on" } else { "off" }
+    )))
+    .on_press(Message::ToggleGameMode)
+    .padding([8, 16])
+    .style(theme::ghost_button(&app.palette));
+
     container(scrollable(
         column![
             text(app.t(Key::Settings)).size(32),
+            heading(Key::General),
             language,
+            hotkeys,
+            notifications,
+            heading(Key::Appearance),
             row![
                 pick_list(
                     app.theme_choices.as_slice(),
@@ -3023,13 +3042,15 @@ fn settings_view(app: &App) -> Element<'_, Message> {
             ]
             .spacing(8)
             .align_y(Alignment::Center),
-            hotkeys,
+            heading(Key::Sound),
             crossfade,
+            dislike,
+            heading(Key::TrayAndGames),
             tray,
+            game_mode,
             white_list,
             black_list,
-            notifications,
-            dislike,
+            heading(Key::Folders),
             folders,
             add,
             text(app.t(Key::SettingsHint))
