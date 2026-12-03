@@ -9,6 +9,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender};
+use rodio::mixer::Mixer;
 use rodio::source::Source;
 use rodio::{MixerDeviceSink, Player};
 
@@ -193,6 +194,7 @@ fn run(
 
 struct Audio {
     sink: Option<MixerDeviceSink>,
+    mixer: Option<Mixer>,
     player: Option<Player>,
     queue: Queue,
     volume: f32,
@@ -239,6 +241,45 @@ struct Fade {
     duration: Duration,
 }
 
+/// Everything needed to rebuild a running crossfade on another output device.
+struct FadeResume {
+    outgoing_path: PathBuf,
+    incoming_path: PathBuf,
+    outgoing_position: Duration,
+    incoming_position: Duration,
+    outgoing_gain: f32,
+    incoming_gain: f32,
+    total: Duration,
+    next_total: Option<Duration>,
+    duration: Duration,
+}
+
+impl FadeResume {
+    fn remaining(&self) -> Duration {
+        self.total.saturating_sub(self.outgoing_position)
+    }
+
+    fn progress(&self) -> f32 {
+        crossfade::fade_progress(self.remaining(), self.duration)
+    }
+}
+
+impl Fade {
+    fn resume(&self) -> FadeResume {
+        FadeResume {
+            outgoing_path: self.outgoing_path.clone(),
+            incoming_path: self.incoming_path.clone(),
+            outgoing_position: self.outgoing.get_pos(),
+            incoming_position: self.incoming.get_pos(),
+            outgoing_gain: self.outgoing_gain,
+            incoming_gain: self.incoming_gain,
+            total: self.total,
+            next_total: self.next_total,
+            duration: self.duration,
+        }
+    }
+}
+
 impl Audio {
     fn new(
         events: Sender<Event>,
@@ -248,6 +289,7 @@ impl Audio {
     ) -> Self {
         Self {
             sink: None,
+            mixer: None,
             player: None,
             queue: Queue::new(),
             volume: 0.7,
@@ -671,12 +713,12 @@ impl Audio {
         let Some(outgoing) = self.player.take() else {
             return;
         };
-        let Some(sink) = &self.sink else {
+        let Some(mixer) = self.mixer.clone() else {
             self.player = Some(outgoing);
             return;
         };
 
-        let incoming = Player::connect_new(sink.mixer());
+        let incoming = Player::connect_new(&mixer);
         incoming.set_volume(0.0);
         incoming.append(EqualizerSource::new(
             decoded,
@@ -863,11 +905,11 @@ impl Audio {
                     }
 
                     let duration = decoded.total_duration();
-                    let Some(sink) = &self.sink else {
+                    let Some(mixer) = self.mixer.clone() else {
                         return false;
                     };
 
-                    let player = Player::connect_new(sink.mixer());
+                    let player = Player::connect_new(&mixer);
                     self.gain_factor = self
                         .queue
                         .current_replay_gain()
@@ -916,12 +958,13 @@ impl Audio {
     }
 
     fn ensure_sink(&mut self) -> bool {
-        if self.sink.is_some() {
+        if self.sink.is_some() || self.mixer.is_some() {
             return true;
         }
 
         match device::open_default() {
             Ok(sink) => {
+                self.mixer = Some(sink.mixer().clone());
                 self.sink = Some(sink);
                 self.device = device::default_name();
                 true
@@ -950,9 +993,6 @@ impl Audio {
             }
         };
 
-        self.player = None;
-        self.sink = None;
-
         let opened =
             rodio::DeviceSinkBuilder::from_device(device).and_then(|builder| builder.open_stream());
 
@@ -978,18 +1018,136 @@ impl Audio {
             }
         };
 
-        self.sink = sink;
+        let Some(sink) = sink else {
+            self.sink = None;
+            self.mixer = None;
+            self.player = None;
+            self.emit_state();
+            return;
+        };
 
-        if self.sink.is_none() {
+        self.mixer = Some(sink.mixer().clone());
+        self.sink = Some(sink);
+
+        if self.resume_fade_after_output_change() {
             self.emit_state();
             return;
         }
+
+        self.player = None;
+        self.end_transition();
 
         if has_track {
             self.start_current(position, was_playing);
         } else {
             self.emit_state();
         }
+    }
+
+    /// Reconnects both players of a running crossfade to the current mixer.
+    /// Returns false when there is no fade, or when neither side could be
+    /// reopened (the caller then starts the current track from scratch).
+    fn resume_fade_after_output_change(&mut self) -> bool {
+        let Some(fade) = self.fade.take() else {
+            return false;
+        };
+        let resume = fade.resume();
+        drop(fade);
+
+        let outgoing = self.reopen_player(&resume.outgoing_path, resume.outgoing_position);
+        let incoming = self.reopen_player(&resume.incoming_path, resume.incoming_position);
+
+        match (outgoing, incoming) {
+            (Some(outgoing), Some(incoming)) => {
+                let progress = resume.progress();
+                log::info!(
+                    "crossfade: resumed on the new device, outgoing at {:.1} s, {:.1} s left",
+                    resume.outgoing_position.as_secs_f32(),
+                    resume.remaining().as_secs_f32()
+                );
+                self.fade = Some(Fade {
+                    outgoing,
+                    incoming,
+                    outgoing_path: resume.outgoing_path.clone(),
+                    incoming_path: resume.incoming_path.clone(),
+                    outgoing_gain: resume.outgoing_gain,
+                    incoming_gain: resume.incoming_gain,
+                    total: resume.total,
+                    next_total: resume.next_total,
+                    duration: resume.duration,
+                });
+                self.set_fade_volumes(progress);
+                self.current_path = Some(resume.incoming_path);
+                self.duration = resume.next_total;
+                self.gain_factor = resume.incoming_gain;
+
+                match (&self.fade, self.playing) {
+                    (Some(fade), true) => {
+                        fade.outgoing.play();
+                        fade.incoming.play();
+                    }
+                    (Some(fade), false) => {
+                        fade.outgoing.pause();
+                        fade.incoming.pause();
+                    }
+                    (None, _) => {}
+                }
+
+                true
+            }
+            (outgoing, incoming) => {
+                // The fade cannot continue, but at least one track survived.
+                self.error(String::from("crossfade: не удалось переоткрыть треки"));
+
+                if let Some(incoming) = incoming {
+                    self.player = Some(incoming);
+                    self.duration = resume.next_total;
+                    self.current_path = Some(resume.incoming_path.clone());
+                    self.gain_factor = resume.incoming_gain;
+                } else if let Some(outgoing) = outgoing {
+                    self.player = Some(outgoing);
+                    self.duration = Some(resume.total);
+                    self.current_path = Some(resume.outgoing_path.clone());
+                    self.gain_factor = resume.outgoing_gain;
+                } else {
+                    return false;
+                }
+
+                if !self.playing
+                    && let Some(player) = &self.player
+                {
+                    player.pause();
+                }
+
+                self.fade_attempted = false;
+                self.apply_volume();
+                true
+            }
+        }
+    }
+
+    fn reopen_player(&self, path: &Path, position: Duration) -> Option<Player> {
+        let decoded = match source::open(path) {
+            Ok(decoded) => decoded,
+            Err(error) => {
+                self.error(format!("{}: {error}", path.display()));
+                return None;
+            }
+        };
+        let mixer = self.mixer.as_ref()?;
+        let player = Player::connect_new(mixer);
+        player.set_volume(0.0);
+        player.append(EqualizerSource::new(
+            decoded,
+            self.eq.clone(),
+            self.spectrum.clone(),
+        ));
+
+        if position > Duration::ZERO {
+            let _ = player.try_seek(position);
+        }
+
+        Some(player)
     }
 
     fn apply_volume(&mut self) {
@@ -1096,6 +1254,90 @@ fn gain_from_rms(rms: f32) -> f32 {
 mod tests {
     use super::*;
 
+    /// The plan a device switch uses to rebuild a crossfade must keep the
+    /// outgoing track and the remaining part of its fade.
+    #[test]
+    fn crossfade_device() {
+        let resume = FadeResume {
+            outgoing_path: PathBuf::from("outgoing.flac"),
+            incoming_path: PathBuf::from("incoming.flac"),
+            outgoing_position: Duration::from_secs(225),
+            incoming_position: Duration::from_secs(3),
+            outgoing_gain: 0.8,
+            incoming_gain: 1.1,
+            total: Duration::from_secs(240),
+            next_total: Some(Duration::from_secs(200)),
+            duration: Duration::from_secs(30),
+        };
+
+        assert_eq!(resume.remaining(), Duration::from_secs(15));
+        assert_eq!(resume.outgoing_path, PathBuf::from("outgoing.flac"));
+
+        let progress = resume.progress();
+        assert!(progress > 0.0 && progress < 1.0, "progress {progress}");
+
+        // The rebuild path must keep both players instead of dropping the
+        // outgoing track. Players run on in-memory mixers, so no device is
+        // touched here.
+        let outgoing_path = write_test_wav_named("resume-outgoing");
+        let incoming_path = write_test_wav_named("resume-incoming");
+        let (sender, _receiver) = crossbeam_channel::unbounded();
+        let eq = EqShared::new(&EqSettings::default());
+        let spectrum = Spectrum::new();
+        let mut audio = Audio::new(
+            sender,
+            eq.clone(),
+            spectrum.clone(),
+            Arc::new(AtomicBool::new(false)),
+        );
+        let (first_mixer, _first_sink) = test_mixer();
+        let (second_mixer, _second_sink) = test_mixer();
+        audio.mixer = Some(first_mixer.clone());
+
+        let player = |path: &PathBuf| {
+            let player = Player::connect_new(&first_mixer);
+            player.append(EqualizerSource::new(
+                source::open(path).expect("open test wav"),
+                eq.clone(),
+                spectrum.clone(),
+            ));
+            player
+        };
+        audio.fade = Some(Fade {
+            outgoing: player(&outgoing_path),
+            incoming: player(&incoming_path),
+            outgoing_path: outgoing_path.clone(),
+            incoming_path: incoming_path.clone(),
+            outgoing_gain: 0.8,
+            incoming_gain: 1.1,
+            total: Duration::from_secs(2),
+            next_total: Some(Duration::from_secs(2)),
+            duration: Duration::from_secs(1),
+        });
+        audio.mixer = Some(second_mixer);
+
+        assert!(audio.resume_fade_after_output_change());
+
+        let fade = audio
+            .fade
+            .as_ref()
+            .expect("fade continues on the new mixer");
+        assert_eq!(fade.outgoing_path, outgoing_path);
+        assert_eq!(fade.incoming_path, incoming_path);
+        assert!(!fade.outgoing.empty(), "outgoing track survives");
+        assert!(!fade.incoming.empty(), "incoming track survives");
+
+        let _ = std::fs::remove_file(outgoing_path);
+        let _ = std::fs::remove_file(incoming_path);
+    }
+
+    fn test_mixer() -> (Mixer, rodio::mixer::MixerSource) {
+        rodio::mixer::mixer(
+            rodio::ChannelCount::new(2).expect("two channels"),
+            rodio::SampleRate::new(48_000).expect("sample rate"),
+        )
+    }
+
     #[test]
     fn negative_gain_lowers_volume() {
         assert!(replay_factor(-6.0, None) < 0.51);
@@ -1122,6 +1364,10 @@ mod tests {
 
     /// 8-bit-free 16-bit PCM mono WAV: one second of silence at 8 kHz.
     fn write_test_wav() -> PathBuf {
+        write_test_wav_named("pause")
+    }
+
+    fn write_test_wav_named(name: &str) -> PathBuf {
         use std::io::Write;
 
         let rate = 8_000u32;
@@ -1142,7 +1388,7 @@ mod tests {
         bytes.extend_from_slice(&data_size.to_le_bytes());
         bytes.extend_from_slice(&vec![0u8; data_size as usize]);
 
-        let path = std::env::temp_dir().join(format!("opsm-pause-{}.wav", std::process::id()));
+        let path = std::env::temp_dir().join(format!("opsm-{name}-{}.wav", std::process::id()));
         let mut file = std::fs::File::create(&path).expect("create test wav");
         file.write_all(&bytes).expect("write test wav");
         path

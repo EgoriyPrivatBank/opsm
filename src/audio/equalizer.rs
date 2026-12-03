@@ -282,6 +282,10 @@ impl<S: Source + Send> Source for EqualizerSource<S> {
     fn total_duration(&self) -> Option<std::time::Duration> {
         self.inner.total_duration()
     }
+
+    fn try_seek(&mut self, position: std::time::Duration) -> Result<(), rodio::source::SeekError> {
+        self.inner.try_seek(position)
+    }
 }
 
 #[cfg(test)]
@@ -380,5 +384,50 @@ mod tests {
             "spectrum stayed flat: {:?}",
             spectrum.levels()
         );
+    }
+
+    /// The player seeks the equalizer wrapper; without delegation every seek
+    /// fails with "not supported", so the crossfade cannot be resumed either.
+    #[test]
+    fn wrapped_source_seeks() {
+        use std::time::Duration;
+
+        let path = std::env::temp_dir().join(format!("opsm-seek-{}.wav", std::process::id()));
+        write_wav(&path);
+        let decoded = crate::audio::source::open(&path).expect("open test wav");
+        let shared = EqShared::new(&EqSettings::default());
+        let mut source = EqualizerSource::new(decoded, shared, Spectrum::new());
+
+        assert!(
+            source.try_seek(Duration::from_millis(500)).is_ok(),
+            "seek must reach the decoder"
+        );
+
+        let _ = std::fs::remove_file(path);
+    }
+
+    fn write_wav(path: &std::path::Path) {
+        use std::io::Write;
+
+        let rate = 8_000u32;
+        let samples = rate * 2;
+        let data_size = samples * 2;
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + data_size).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes());
+        bytes.extend_from_slice(&rate.to_le_bytes());
+        bytes.extend_from_slice(&(rate * 2).to_le_bytes());
+        bytes.extend_from_slice(&2u16.to_le_bytes());
+        bytes.extend_from_slice(&16u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data_size.to_le_bytes());
+        bytes.extend_from_slice(&vec![0u8; data_size as usize]);
+
+        let mut file = std::fs::File::create(path).expect("create test wav");
+        file.write_all(&bytes).expect("write test wav");
     }
 }
