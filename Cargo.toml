@@ -16,6 +16,7 @@ rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 toml = "1.2.3"
 rfd = "0.18.0"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 crossbeam-channel = "0.5.17"
 interprocess = "2.4.11"
 log = "0.4.35"

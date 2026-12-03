@@ -393,6 +393,66 @@ impl Palette {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackgroundKind {
+    Solid,
+    Gradient,
+    Image,
+    CoverBlur,
+    CoverColor,
+}
+
+impl BackgroundKind {
+    pub fn parse(value: &str) -> Self {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "gradient" => Self::Gradient,
+            "image" => Self::Image,
+            "cover_blur" => Self::CoverBlur,
+            "cover_color" => Self::CoverColor,
+            _ => Self::Solid,
+        }
+    }
+}
+
+/// Background resolved against the theme folder.
+#[derive(Debug, Clone)]
+pub struct BackgroundSpec {
+    pub kind: BackgroundKind,
+    pub image: Option<std::path::PathBuf>,
+    pub dim: f32,
+    pub stretch: bool,
+}
+
+impl BackgroundSpec {
+    pub fn solid() -> Self {
+        Self {
+            kind: BackgroundKind::Solid,
+            image: None,
+            dim: 0.0,
+            stretch: false,
+        }
+    }
+}
+
+impl ThemeFile {
+    /// Resolves the background image against the folder the theme came from.
+    pub fn background(&self, directory: &Path) -> BackgroundSpec {
+        let kind = BackgroundKind::parse(&self.background.kind);
+        let image = if kind == BackgroundKind::Image && !self.background.image.trim().is_empty() {
+            Some(directory.join(self.background.image.trim()))
+        } else {
+            None
+        };
+
+        BackgroundSpec {
+            kind,
+            image,
+            dim: self.background.dim.clamp(0.0, 1.0),
+            stretch: self.background.mode == "stretch",
+        }
+    }
+}
+
 /// Parses `#RRGGBB` or `#RRGGBBAA`.
 pub fn parse_color(value: &str) -> Result<Color, String> {
     let hex = value
@@ -444,6 +504,9 @@ const BUILTINS: [(&str, &str); 7] = [
     ("minimal", include_str!("../themes/minimal.toml")),
 ];
 
+/// The violet background picture shipped with its theme.
+const VIOLET_BACKGROUND: &[u8] = include_bytes!("../themes/violet-night.jpg");
+
 /// Writes missing shipped themes, keeping files the user may have edited.
 pub fn ensure_builtin_themes(directory: &Path) {
     if std::fs::create_dir_all(directory).is_err() {
@@ -456,6 +519,12 @@ pub fn ensure_builtin_themes(directory: &Path) {
         if !file.is_file() {
             let _ = std::fs::write(file, contents);
         }
+    }
+
+    let image = directory.join("violet-night.jpg");
+
+    if !image.is_file() {
+        let _ = std::fs::write(image, VIOLET_BACKGROUND);
     }
 }
 
@@ -569,6 +638,28 @@ mod tests {
             .expect_err("broken theme");
         let text = error.to_string();
         assert!(text.contains("line"), "error was {text}");
+    }
+
+    #[test]
+    fn background_kind_and_image_resolve() {
+        assert_eq!(
+            BackgroundKind::parse("cover_blur"),
+            BackgroundKind::CoverBlur
+        );
+        let theme = ThemeFile {
+            background: ThemeBackground {
+                kind: String::from("image"),
+                image: String::from("pic.jpg"),
+                ..ThemeBackground::default()
+            },
+            ..ThemeFile::default()
+        };
+        let background = theme.background(Path::new("themes"));
+        assert_eq!(background.kind, BackgroundKind::Image);
+        assert_eq!(
+            background.image,
+            Some(std::path::PathBuf::from("themes/pic.jpg"))
+        );
     }
 
     #[test]

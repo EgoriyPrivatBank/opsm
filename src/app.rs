@@ -1,6 +1,6 @@
 //! OPSM window: layout, playback wiring, library views.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -118,6 +118,10 @@ pub struct App {
     notified_path: Option<String>,
     theme_choices: Vec<theme::ThemeChoice>,
     theme_choice: Option<theme::ThemeChoice>,
+    background: theme::BackgroundSpec,
+    background_handle: Option<image::Handle>,
+    cover_handle: Option<image::Handle>,
+    cover_color: Option<Color>,
 }
 
 #[derive(Debug, Clone)]
@@ -196,13 +200,15 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
     let themes_dir = paths::themes_dir();
     theme::ensure_builtin_themes(&themes_dir);
     let theme_choices = theme::load_choices(&themes_dir);
-    let (palette, theme_problem) = match theme::load_theme(&themes_dir, &settings.theme) {
+    let (palette, theme_file, theme_problem) = match theme::load_theme(&themes_dir, &settings.theme)
+    {
         Ok(file) => match Palette::from_theme(&file) {
-            Ok(palette) => (palette, None),
-            Err(error) => (theme::fallback_palette(), Some(error)),
+            Ok(palette) => (palette, Some(file), None),
+            Err(error) => (theme::fallback_palette(), None, Some(error)),
         },
-        Err(error) => (theme::fallback_palette(), Some(error)),
+        Err(error) => (theme::fallback_palette(), None, Some(error)),
     };
+    let (background, background_handle) = background_for(theme_file.as_ref(), &themes_dir);
     let theme = theme::iced_theme(&palette);
     let theme_choice = theme_choices
         .iter()
@@ -286,6 +292,10 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
         notified_path: None,
         theme_choices,
         theme_choice,
+        background,
+        background_handle,
+        cover_handle: None,
+        cover_color: None,
     };
 
     if let Some(problem) = theme_problem {
@@ -811,6 +821,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             if let Err(error) = app.apply_theme(&choice.id) {
                 app.palette = theme::fallback_palette();
                 app.theme = theme::iced_theme(&app.palette);
+                app.background = theme::BackgroundSpec::solid();
+                app.background_handle = None;
+                app.cover_handle = None;
+                app.cover_color = None;
                 app.theme_choice = app
                     .theme_choices
                     .iter()
@@ -905,10 +919,13 @@ impl App {
         let directory = paths::themes_dir();
         let file = theme::load_theme(&directory, id)?;
         let palette = Palette::from_theme(&file)?;
+        let (background, background_handle) = background_for(Some(&file), &directory);
         log::info!("theme: applied {id}");
 
         self.palette = palette;
         self.theme = theme::iced_theme(&self.palette);
+        self.background = background;
+        self.background_handle = background_handle;
         self.settings.theme = id.to_owned();
         settings::save(&self.settings);
         self.theme_choices = theme::load_choices(&directory);
@@ -917,6 +934,7 @@ impl App {
             .iter()
             .find(|choice| choice.id == id)
             .cloned();
+        self.update_cover_background();
 
         Ok(())
     }
@@ -931,12 +949,37 @@ impl App {
         if let Err(error) = self.apply_theme(&id) {
             self.palette = theme::fallback_palette();
             self.theme = theme::iced_theme(&self.palette);
+            self.background = theme::BackgroundSpec::solid();
+            self.background_handle = None;
+            self.cover_color = None;
             self.theme_choice = self
                 .theme_choices
                 .iter()
                 .find(|choice| choice.id == "violet-night")
                 .cloned();
             self.error = Some(error);
+        }
+    }
+
+    fn update_cover_background(&mut self) {
+        self.cover_color = None;
+        self.cover_handle = None;
+
+        let Some(track) = &self.current else {
+            return;
+        };
+        let Some(cover) = track.cover_ref.as_deref() else {
+            return;
+        };
+
+        match self.background.kind {
+            theme::BackgroundKind::CoverColor => {
+                self.cover_color = average_cover_color(Path::new(cover));
+            }
+            theme::BackgroundKind::CoverBlur => {
+                self.cover_handle = blurred_cover(Path::new(cover));
+            }
+            _ => {}
         }
     }
 
@@ -1272,6 +1315,7 @@ impl App {
                     let found = self.find_track(&path).cloned();
                     self.current = found;
                     self.update_tray_title();
+                    self.update_cover_background();
                     self.show_notification();
                 }
                 AudioEvent::Played { path, completed } => {
@@ -1506,21 +1550,150 @@ fn view(app: &App, _window: window::Id) -> Element<'_, Message> {
 
     let column = layout.push(content).push(player_bar(app));
 
-    let base: Element<'_, Message> = container(column)
-        .width(Fill)
-        .height(Fill)
-        .style(|_theme| container::Style {
-            background: Some(Background::Color(app.palette.window)),
-            ..container::Style::default()
-        })
-        .into();
+    let base: Element<'_, Message> = container(column).width(Fill).height(Fill).into();
 
     Stack::new()
+        .push(background_layer(app))
         .push(base)
         .push(resize_overlay())
         .width(Fill)
         .height(Fill)
         .into()
+}
+
+/// Paints the theme background under the interface.
+fn background_layer(app: &App) -> Element<'_, Message> {
+    use iced::gradient::{Gradient, Linear};
+
+    let window = app.palette.window;
+    let panel = app.palette.panel;
+    let dim = app.background.dim;
+    let stretch = app.background.stretch;
+
+    match app.background.kind {
+        theme::BackgroundKind::Solid => container(space())
+            .width(Fill)
+            .height(Fill)
+            .style(move |_| container::Style {
+                background: Some(Background::Color(window)),
+                ..container::Style::default()
+            })
+            .into(),
+        theme::BackgroundKind::Gradient => container(space())
+            .width(Fill)
+            .height(Fill)
+            .style(move |_| container::Style {
+                background: Some(Background::Gradient(Gradient::Linear(
+                    Linear::new(std::f32::consts::FRAC_PI_2)
+                        .add_stop(0.0, window)
+                        .add_stop(1.0, panel),
+                ))),
+                ..container::Style::default()
+            })
+            .into(),
+        theme::BackgroundKind::CoverColor => container(space())
+            .width(Fill)
+            .height(Fill)
+            .style(move |_| container::Style {
+                background: Some(Background::Color(app.cover_color.unwrap_or(window))),
+                ..container::Style::default()
+            })
+            .into(),
+        theme::BackgroundKind::Image | theme::BackgroundKind::CoverBlur => {
+            let handle = match app.background.kind {
+                theme::BackgroundKind::Image => app.background_handle.as_ref(),
+                _ => app.cover_handle.as_ref(),
+            };
+
+            let Some(handle) = handle else {
+                return container(space())
+                    .width(Fill)
+                    .height(Fill)
+                    .style(move |_| container::Style {
+                        background: Some(Background::Color(panel)),
+                        ..container::Style::default()
+                    })
+                    .into();
+            };
+
+            let mut layers =
+                Stack::new().push(image(handle.clone()).width(Fill).height(Fill).content_fit(
+                    if stretch {
+                        ContentFit::Fill
+                    } else {
+                        ContentFit::Cover
+                    },
+                ));
+
+            let dim = if app.background.kind == theme::BackgroundKind::CoverBlur {
+                dim.max(0.25)
+            } else {
+                dim
+            };
+
+            if dim > 0.0 {
+                layers =
+                    layers.push(container(space()).width(Fill).height(Fill).style(move |_| {
+                        container::Style {
+                            background: Some(Background::Color(Color::from_rgba(
+                                0.0, 0.0, 0.0, dim,
+                            ))),
+                            ..container::Style::default()
+                        }
+                    }));
+            }
+
+            layers.width(Fill).height(Fill).into()
+        }
+    }
+}
+
+fn background_for(
+    file: Option<&theme::ThemeFile>,
+    directory: &Path,
+) -> (theme::BackgroundSpec, Option<image::Handle>) {
+    let Some(file) = file else {
+        return (theme::BackgroundSpec::solid(), None);
+    };
+
+    let background = file.background(directory);
+    let handle = background
+        .image
+        .as_ref()
+        .filter(|path| path.is_file())
+        .map(image::Handle::from_path);
+
+    (background, handle)
+}
+
+fn average_cover_color(path: &Path) -> Option<Color> {
+    let cover = ::image::open(path).ok()?;
+    let pixel = cover
+        .resize(1, 1, ::image::imageops::FilterType::Nearest)
+        .to_rgba8();
+    let [red, green, blue, _] = pixel.get_pixel(0, 0).0;
+
+    Some(Color::from_rgb8(red, green, blue))
+}
+
+/// Blurred copy of the cover for the `cover_blur` background.
+fn blurred_cover(path: &Path) -> Option<image::Handle> {
+    let cover = ::image::open(path).ok()?;
+    let rgba = cover
+        .resize(960, 540, ::image::imageops::FilterType::Triangle)
+        .to_rgba8();
+    let blurred = ::image::imageops::blur(&rgba, 24.0);
+
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        path.hash(&mut hasher);
+        hasher.finish()
+    };
+    let file = paths::data_dir().join(format!("cover-blur-{key:016x}.png"));
+    blurred.save(&file).ok()?;
+
+    Some(image::Handle::from_path(file))
 }
 
 fn resize_overlay() -> Element<'static, Message> {
