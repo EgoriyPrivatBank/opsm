@@ -22,7 +22,11 @@ interprocess = "2.4.11"
 log = "0.4.35"
 env_logger = "0.11.12"
 
+[target.'cfg(not(windows))'.dependencies]
+notify-rust = "4.19.0"
+
 [target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.8.1"
 windows-sys = { version = "0.61.0", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

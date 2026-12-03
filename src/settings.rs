@@ -32,6 +32,8 @@ pub struct Settings {
     /// Programs that never switch the player into game mode.
     #[serde(default)]
     pub game_black_list: Vec<String>,
+    /// Track-change notifications; off by default.
+    pub notifications: bool,
 }
 
 /// Splits a comma-separated list of process names typed in the settings.
@@ -58,6 +60,7 @@ impl Default for Settings {
             tray_on_minimize: true,
             game_white_list: Vec::new(),
             game_black_list: Vec::new(),
+            notifications: false,
         }
     }
 }

@@ -169,6 +169,7 @@ pub enum Message {
     ToggleGameMode,
     WhiteListChanged(String),
     BlackListChanged(String),
+    ToggleNotifications,
     ToggleEq,
     ToggleMute,
     DismissError,
@@ -769,6 +770,11 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             settings::save(&app.settings);
             Task::none()
         }
+        Message::ToggleNotifications => {
+            app.settings.notifications = !app.settings.notifications;
+            settings::save(&app.settings);
+            Task::none()
+        }
         Message::ToggleEq => {
             app.eq_open = !app.eq_open;
             Task::none()
@@ -854,6 +860,33 @@ impl App {
             .map(|track| tray_menu_title(&track.title, &track.artist))
             .unwrap_or_else(|| String::from("—"));
         tray.set_title(title);
+    }
+
+    /// Track-change notification: off by default and never during game mode.
+    fn show_notification(&self) {
+        if !self.settings.notifications || self.game_mode {
+            return;
+        }
+
+        let Some(track) = &self.current else {
+            return;
+        };
+
+        let cover = track
+            .cover_ref
+            .as_deref()
+            .map(std::path::Path::new)
+            .filter(|path| path.is_file());
+        let artist = if track.artist.is_empty() {
+            self.t(Key::UnknownArtist)
+        } else {
+            track.artist.as_str()
+        };
+
+        match crate::system::notify::show(&track.title, artist, cover) {
+            Ok(()) => log::info!("notification: shown for {}", track.title),
+            Err(error) => log::warn!("notification: {error}"),
+        }
     }
 
     /// Polls the foreground window every couple of seconds; the button
@@ -1133,6 +1166,7 @@ impl App {
                         let found = self.find_track(&path).cloned();
                         self.current = found;
                         self.update_tray_title();
+                        self.show_notification();
                     }
                     AudioEvent::Played { path, completed } => {
                         if let Some(library) = &self.library {
@@ -2556,6 +2590,19 @@ fn settings_view(app: &App) -> Element<'_, Message> {
         .on_input(Message::BlackListChanged)
         .padding(8);
 
+    let notifications = button(text(format!(
+        "{}: {}",
+        app.t(Key::Notifications),
+        if app.settings.notifications {
+            "on"
+        } else {
+            "off"
+        }
+    )))
+    .on_press(Message::ToggleNotifications)
+    .padding([8, 16])
+    .style(theme::ghost_button(&app.palette));
+
     let dislike = button(text(format!(
         "{}: {}",
         app.t(Key::DislikeMode),
@@ -2593,6 +2640,7 @@ fn settings_view(app: &App) -> Element<'_, Message> {
             tray,
             white_list,
             black_list,
+            notifications,
             dislike,
             folders,
             add,

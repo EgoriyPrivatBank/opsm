@@ -93,6 +93,7 @@ pub enum Key {
     MinimizeToTray,
     WhiteList,
     BlackList,
+    Notifications,
 }
 
 pub fn text(lang: Lang, key: Key) -> &'static str {
@@ -172,6 +173,7 @@ fn ru(key: Key) -> &'static str {
         Key::MinimizeToTray => "Сворачивать в трей",
         Key::WhiteList => "Белый список игр (через запятую)",
         Key::BlackList => "Чёрный список игр (через запятую)",
+        Key::Notifications => "Уведомления",
     }
 }
 
@@ -245,5 +247,6 @@ fn en(key: Key) -> &'static str {
         Key::MinimizeToTray => "Minimize to tray",
         Key::WhiteList => "Game whitelist (comma-separated)",
         Key::BlackList => "Game blacklist (comma-separated)",
+        Key::Notifications => "Notifications",
     }
 }
