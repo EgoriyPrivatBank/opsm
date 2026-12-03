@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use iced::widget::{
-    Id, button, column, container, image, mouse_area, pick_list, row, scrollable, slider, space,
-    text, text_input,
+    Id, Stack, button, column, container, image, mouse_area, pick_list, row, scrollable, slider,
+    space, text, text_input,
 };
 use iced::{
     Alignment, Background, Border, Color, ContentFit, Element, Fill, Length, Subscription, Task,
@@ -141,6 +141,7 @@ pub enum Message {
     QueuePressed(usize),
     OpenNowPlaying,
     WindowDrag,
+    StartResize(window::Direction),
     Minimize,
     Maximize,
     CloseApp,
@@ -548,6 +549,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::WindowDrag => match app.window {
             Some(id) => window::drag(id),
+            None => Task::none(),
+        },
+        Message::StartResize(direction) => match app.window {
+            Some(id) => window::drag_resize(id, direction),
             None => Task::none(),
         },
         Message::Minimize => match app.window {
@@ -986,14 +991,101 @@ fn view(app: &App, _window: window::Id) -> Element<'_, Message> {
 
     let column = layout.push(content).push(player_bar(app));
 
-    container(column)
+    let base: Element<'_, Message> = container(column)
         .width(Fill)
         .height(Fill)
         .style(|_theme| container::Style {
             background: Some(Background::Color(app.palette.window)),
             ..container::Style::default()
         })
+        .into();
+
+    Stack::new()
+        .push(base)
+        .push(resize_overlay())
+        .width(Fill)
+        .height(Fill)
         .into()
+}
+
+fn resize_overlay() -> Element<'static, Message> {
+    use iced::mouse::Interaction;
+
+    let zone = |direction: window::Direction,
+                width: Length,
+                height: Length,
+                cursor: Interaction|
+     -> Element<'static, Message> {
+        mouse_area(container(space()).width(width).height(height))
+            .on_press(Message::StartResize(direction))
+            .interaction(cursor)
+            .into()
+    };
+
+    column![
+        row![
+            zone(
+                window::Direction::NorthWest,
+                Length::Fixed(12.0),
+                Length::Fixed(6.0),
+                Interaction::ResizingDiagonallyDown
+            ),
+            zone(
+                window::Direction::North,
+                Fill,
+                Length::Fixed(6.0),
+                Interaction::ResizingVertically
+            ),
+            zone(
+                window::Direction::NorthEast,
+                Length::Fixed(12.0),
+                Length::Fixed(6.0),
+                Interaction::ResizingDiagonallyUp
+            ),
+        ]
+        .width(Fill),
+        row![
+            zone(
+                window::Direction::West,
+                Length::Fixed(6.0),
+                Fill,
+                Interaction::ResizingHorizontally
+            ),
+            space::horizontal(),
+            zone(
+                window::Direction::East,
+                Length::Fixed(6.0),
+                Fill,
+                Interaction::ResizingHorizontally
+            ),
+        ]
+        .width(Fill)
+        .height(Fill),
+        row![
+            zone(
+                window::Direction::SouthWest,
+                Length::Fixed(12.0),
+                Length::Fixed(6.0),
+                Interaction::ResizingDiagonallyUp
+            ),
+            zone(
+                window::Direction::South,
+                Fill,
+                Length::Fixed(6.0),
+                Interaction::ResizingVertically
+            ),
+            zone(
+                window::Direction::SouthEast,
+                Length::Fixed(12.0),
+                Length::Fixed(6.0),
+                Interaction::ResizingDiagonallyDown
+            ),
+        ]
+        .width(Fill),
+    ]
+    .width(Fill)
+    .height(Fill)
+    .into()
 }
 
 fn error_banner<'a>(app: &'a App, error: &'a str) -> Element<'a, Message> {
@@ -1416,7 +1508,7 @@ fn track_row<'a>(
     }))
     .on_press(Message::ToggleDislike(track.path.clone()))
     .padding(5)
-    .style(theme::ghost_button(&app.palette));
+    .style(theme::tab(&app.palette, track.disliked));
 
     let mut controls = row![heart, dislike].spacing(2).align_y(Alignment::Center);
 
@@ -1699,7 +1791,10 @@ fn player_bar(app: &App) -> Element<'_, Message> {
                 play_button(app, playing),
                 transport_button(app, "⏭", Message::Next),
                 transport_button(app, "🔁", Message::CycleRepeat),
-                transport_button(app, "🎚", Message::ToggleEq),
+                button(text("🎚").size(16))
+                    .on_press(Message::ToggleEq)
+                    .padding(6)
+                    .style(theme::tab(&app.palette, app.eq_open)),
                 transport_button(app, "📝", Message::OpenNowPlaying),
                 transport_button(app, "🎮", Message::Pump),
             ]

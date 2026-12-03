@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "src/app.rs": {
-    "mtime": 1796261169.3305075,
-    "seen": 1796261284.0475094,
-    "ast_hash": "46b6015590a076622f3cbc05249bc7f7",
+    "mtime": 1796262408.4789398,
+    "seen": 1796263074.9827409,
+    "ast_hash": "23af81921ee3a3ec09c5b08c22ef03ab",
     "semantic_hash": ""
   },
   "src/audio/crossfade.rs": {
@@ -138,9 +138,9 @@
     "semantic_hash": ""
   },
   "src/audio/queue.rs": {
-    "mtime": 1796261110.8120003,
-    "seen": 1796261284.0475218,
-    "ast_hash": "6ef21a28009476bbf485f081c8f5d9dd",
+    "mtime": 1796261465.9121826,
+    "seen": 1796263074.9827514,
+    "ast_hash": "7109e42dc692d3897ec009837ba30cd2",
     "semantic_hash": ""
   },
   "src/audio/source.rs": {
@@ -342,9 +342,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/ui-shell/spec.md": {
-    "mtime": 1796254286.3488345,
-    "seen": 1796254767.6770284,
-    "ast_hash": "aa2e339cc9cc24f2415ddfcd98e3973b",
+    "mtime": 1796263068.6780033,
+    "seen": 1796263074.9828744,
+    "ast_hash": "bd6c6c3c8d3ec43fa5ecdcf46e0162f9",
     "semantic_hash": ""
   },
   "openspec/changes/library-core/.openspec.yaml": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "docs/status.md": {
-    "mtime": 1796261248.7731912,
-    "seen": 1796261284.0475786,
-    "ast_hash": "73d96f5125d226bcb6dac5bd5f9ce0e7",
+    "mtime": 1796263065.7183063,
+    "seen": 1796263074.9828007,
+    "ast_hash": "c99db925b739046f62fd19d3821094d9",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-03-stage5-playlists-weights-lyrics/design.md": {
@@ -549,6 +549,36 @@
     "mtime": 1796261275.8190274,
     "seen": 1796261284.0476182,
     "ast_hash": "3a42849f257351fdf460afd9aa47ab2b",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-ui-resize-dislike/.openspec.yaml": {
+    "mtime": 1796262357.6162047,
+    "seen": 1796263074.9827297,
+    "ast_hash": "1a9fe0e187de49f5daacd00a229e320b",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-ui-resize-dislike/design.md": {
+    "mtime": 1796262373.1008945,
+    "seen": 1796263074.9828353,
+    "ast_hash": "73ab36e841a4368605c5d05055506bac",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-ui-resize-dislike/proposal.md": {
+    "mtime": 1796262366.032241,
+    "seen": 1796263074.9828367,
+    "ast_hash": "331b10df89efc9b209c253ae50722e06",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-ui-resize-dislike/specs/ui-shell/spec.md": {
+    "mtime": 1796262366.0682817,
+    "seen": 1796263074.982838,
+    "ast_hash": "8f298a19e7c6071195fa64835fcdf28f",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-ui-resize-dislike/tasks.md": {
+    "mtime": 1796263065.6854768,
+    "seen": 1796263074.982839,
+    "ast_hash": "801e8b3f059c4c82a28281c3b546241c",
     "semantic_hash": ""
   }
 }
