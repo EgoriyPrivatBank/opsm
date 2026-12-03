@@ -96,9 +96,9 @@ pub struct App {
     search: String,
     sort: SortKey,
     descending: bool,
+    sidebar_open: bool,
     playback: Option<PlaybackState>,
     devices: Vec<OutputDevice>,
-    device: Option<String>,
     device_error: Option<String>,
     current: Option<Track>,
     queue: Vec<Track>,
@@ -237,6 +237,7 @@ pub enum Message {
     ReloadTheme,
     ToggleEq,
     ToggleMute,
+    ToggleSidebar,
     DismissError,
     Focus(bool),
     QueuePressed(usize),
@@ -336,9 +337,9 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
         search: String::new(),
         sort: SortKey::Artist,
         descending: false,
+        sidebar_open: false,
         playback: None,
         devices: Vec::new(),
-        device: None,
         device_error: None,
         current: None,
         queue: Vec::new(),
@@ -680,7 +681,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::DeviceSelected(name) => {
-            app.device = Some(name.clone());
+            // The label waits for `PlaybackState.device`: the engine may fall
+            // back to the default device or fail, so the interface must not
+            // claim a device that is not actually in use.
+            app.device_error = None;
             app.send(Command::SwitchDevice(name));
             Task::none()
         }
@@ -1124,6 +1128,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.send(Command::SetMuted(!muted));
             Task::none()
         }
+        Message::ToggleSidebar => {
+            app.sidebar_open = !app.sidebar_open;
+            Task::none()
+        }
         Message::DismissError => {
             app.error = None;
             Task::none()
@@ -1176,9 +1184,9 @@ impl App {
             search: String::new(),
             sort: SortKey::Artist,
             descending: false,
+            sidebar_open: false,
             playback: None,
             devices: Vec::new(),
-            device: None,
             device_error: None,
             current: None,
             queue: Vec::new(),
@@ -2322,8 +2330,8 @@ fn nav_content(app: &App, icons_mode: bool, label: Key, active: bool) -> Element
 }
 
 fn sidebar(app: &App) -> Element<'_, Message> {
-    let icons =
-        app.layout.sidebar_mode == "icons" || app.window_size.width < SIDEBAR_ICONS_MAX_WIDTH;
+    let narrow = app.window_size.width < SIDEBAR_ICONS_MAX_WIDTH;
+    let icons = app.layout.sidebar_mode == "icons" || (narrow && !app.sidebar_open);
 
     let nav = |label: Key, screen: Screen| -> Element<'_, Message> {
         let active = app.screen == screen;
@@ -2360,6 +2368,26 @@ fn sidebar(app: &App) -> Element<'_, Message> {
     );
     items = items.push(nav(Key::Queue, Screen::Queue));
     items = items.push(nav(Key::Settings, Screen::Settings));
+
+    if narrow {
+        // The icon rail hides the playlist list, so it gets an explicit button
+        // that opens the same list as a drawer inside the sidebar.
+        items = items.push(
+            button(icons::icon(
+                Icon::ListMusic,
+                if app.sidebar_open {
+                    app.palette.accent
+                } else {
+                    app.palette.text
+                },
+                20.0,
+            ))
+            .on_press(Message::ToggleSidebar)
+            .padding([10, 10])
+            .width(Fill)
+            .style(theme::tab(&app.palette, app.sidebar_open)),
+        );
+    }
 
     if !icons {
         let mut playlists = column![
@@ -2650,7 +2678,7 @@ fn track_table<'a>(app: &'a App, tracks: &'a [Track], kind: ListKind) -> Element
             SortKey::Duration,
             "sort-duration",
             app.t(Key::Duration),
-            Length::Fixed(64.0),
+            Length::Fixed(96.0),
         ));
     }
 
@@ -2824,7 +2852,7 @@ fn track_row<'a>(
             text(duration)
                 .size(meta_size)
                 .color(app.palette.muted)
-                .width(Length::Fixed(64.0)),
+                .width(Length::Fixed(96.0)),
         );
     }
 
@@ -3111,13 +3139,7 @@ fn player_bar(app: &App) -> Element<'_, Message> {
                 play_button(app, "player-play", playing),
                 transport_button(app, "player-next", Icon::Next, Message::Next),
                 repeat_button(app, "player-repeat", repeat),
-                toggle_button(
-                    app,
-                    "player-eq",
-                    Icon::Equalizer,
-                    Message::ToggleEq,
-                    app.eq_open
-                ),
+                eq_button(app),
                 transport_button(app, "player-lyrics", Icon::Lyrics, Message::OpenNowPlaying),
                 toggle_button(
                     app,
@@ -3130,12 +3152,13 @@ fn player_bar(app: &App) -> Element<'_, Message> {
             .spacing(6)
             .align_y(Alignment::Center),
             row![
-                toggle_button(
+                toggle_button_tinted(
                     app,
                     "player-mute",
                     mute_icon(muted),
                     Message::ToggleMute,
                     muted,
+                    mute_ink(app, false),
                 ),
                 container(volume).id(Id::new("volume-slider")).width(120),
             ]
@@ -3194,14 +3217,47 @@ fn toggle_button<'a>(
     message: Message,
     active: bool,
 ) -> Element<'a, Message> {
+    toggle_button_tinted(app, id, icon, message, active, app.palette.text)
+}
+
+/// Like [`toggle_button`], but the inactive icon uses a custom colour.
+fn toggle_button_tinted<'a>(
+    app: &'a App,
+    id: &'static str,
+    icon: Icon,
+    message: Message,
+    active: bool,
+    inactive: Color,
+) -> Element<'a, Message> {
+    let color = if active { app.palette.accent } else { inactive };
+
     container(
-        button(icons::icon(icon, app.palette.text, 16.0))
+        button(icons::icon(icon, color, 16.0))
             .on_press(message)
             .padding(6)
             .style(theme::tab(&app.palette, active)),
     )
     .id(Id::new(id))
     .into()
+}
+
+fn eq_button<'a>(app: &'a App) -> Element<'a, Message> {
+    if app.window_size.width >= RIGHT_CARD_MIN_WIDTH {
+        return toggle_button(
+            app,
+            "player-eq",
+            Icon::Equalizer,
+            Message::ToggleEq,
+            app.eq_open,
+        );
+    }
+
+    // The card cannot fit next to the table in a narrow window, so the button
+    // is visibly disabled instead of silently doing nothing.
+    container(icons::icon(Icon::Equalizer, app.palette.muted, 16.0))
+        .id(Id::new("player-eq"))
+        .padding(6)
+        .into()
 }
 
 fn repeat_button<'a>(app: &'a App, id: &'static str, repeat: Repeat) -> Element<'a, Message> {
@@ -3216,6 +3272,16 @@ fn repeat_button<'a>(app: &'a App, id: &'static str, repeat: Repeat) -> Element<
 
 fn mute_icon(muted: bool) -> Icon {
     if muted { Icon::Muted } else { Icon::Volume }
+}
+
+/// The spec asks for a dimmed speaker while the sound is on, and the accent
+/// colour while muted.
+fn mute_ink(app: &App, muted: bool) -> Color {
+    if muted {
+        app.palette.accent
+    } else {
+        app.palette.muted
+    }
 }
 
 fn cover<'a>(app: &'a App, track: &Track, size: f32) -> Element<'a, Message> {
@@ -3453,10 +3519,7 @@ fn settings_view(app: &App) -> Element<'_, Message> {
         .iter()
         .map(|device| device.name.clone())
         .collect();
-    let selected_device = app
-        .device
-        .clone()
-        .or_else(|| app.playback.as_ref().and_then(|state| state.device.clone()));
+    let selected_device = app.playback.as_ref().and_then(|state| state.device.clone());
     let mut device = column![
         text(format!(
             "{}: {}",
@@ -3569,30 +3632,42 @@ fn settings_view(app: &App) -> Element<'_, Message> {
     .padding([8, 16])
     .style(theme::ghost_button(&app.palette));
 
-    let renderer = column![
-        text(format!(
-            "{}: {}",
-            app.t(Key::Renderer),
-            app.settings.renderer
-        ))
-        .size(13),
-        row![
-            pick_list(
-                vec![String::from("wgpu"), String::from("tiny-skia")],
-                Some(app.settings.renderer.clone()),
-                Message::RendererChanged,
-            )
-            .padding(6)
-            .text_size(13)
-            .width(Length::Fixed(220.0)),
-            text(app.t(Key::RendererRestart))
+    let renderer = if cfg!(windows) {
+        // iced 0.14 freezes on softbuffer after the first frame here, so the CPU
+        // backend is not offered: a saved "tiny-skia" is ignored by `main.rs`.
+        column![
+            text(format!("{}: wgpu", app.t(Key::Renderer))).size(13),
+            text(app.t(Key::RendererCpuUnavailable))
                 .size(12)
                 .color(app.palette.muted),
         ]
-        .spacing(8)
-        .align_y(Alignment::Center),
-    ]
-    .spacing(6);
+        .spacing(6)
+    } else {
+        column![
+            text(format!(
+                "{}: {}",
+                app.t(Key::Renderer),
+                app.settings.renderer
+            ))
+            .size(13),
+            row![
+                pick_list(
+                    vec![String::from("wgpu"), String::from("tiny-skia")],
+                    Some(app.settings.renderer.clone()),
+                    Message::RendererChanged,
+                )
+                .padding(6)
+                .text_size(13)
+                .width(Length::Fixed(220.0)),
+                text(app.t(Key::RendererRestart))
+                    .size(12)
+                    .color(app.palette.muted),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        ]
+        .spacing(6)
+    };
 
     let main = container(scrollable(
         column![
@@ -4186,6 +4261,16 @@ mod tests {
 
         assert_eq!(mute_icon(false), Icon::Volume, "unmuted speaker");
         assert_eq!(mute_icon(true), Icon::Muted, "crossed-out speaker");
+        assert_eq!(
+            mute_ink(&app, false),
+            app.palette.muted,
+            "the active speaker stays dimmed"
+        );
+        assert_eq!(
+            mute_ink(&app, true),
+            app.palette.accent,
+            "muting highlights the button"
+        );
 
         let mut simulator = iced_test::Simulator::new(view(&app, window));
         simulator
@@ -4223,22 +4308,39 @@ mod tests {
     }
 
     #[test]
-    fn device_selected_remembers_choice() {
+    fn device_selection_waits_for_the_engine() {
         let mut app = App::for_tests();
         app.screen = Screen::Settings;
         app.devices = vec![crate::audio::device::OutputDevice {
             name: String::from("HDMI"),
             is_default: false,
         }];
+        app.playback = Some(PlaybackState {
+            playing: false,
+            position: Duration::ZERO,
+            duration: None,
+            volume: 0.8,
+            muted: false,
+            index: None,
+            queue_len: 0,
+            shuffle: false,
+            repeat: Repeat::Off,
+            device: Some(String::from("Speakers")),
+        });
         let window = window::Id::unique();
 
         let _ = update(&mut app, Message::DeviceSelected(String::from("HDMI")));
 
-        assert_eq!(app.device.as_deref(), Some("HDMI"));
         let mut simulator = iced_test::Simulator::new(view(&app, window));
         simulator
-            .find(String::from("Устройство вывода: HDMI"))
-            .expect("the chosen device must be visible in the settings list");
+            .find(String::from("Устройство вывода: Speakers"))
+            .expect("the label must keep the device the engine actually uses");
+        assert!(
+            simulator
+                .find(String::from("Устройство вывода: HDMI"))
+                .is_err(),
+            "the chosen device must not be shown before the engine confirms it"
+        );
     }
 
     #[test]
@@ -4342,6 +4444,23 @@ mod tests {
             assert_eq!(sidebar.bounds().width, 72.0);
         }
 
+        let _ = update(&mut app, Message::ToggleSidebar);
+        assert!(
+            app.sidebar_open,
+            "the playlist drawer must open from the icon rail"
+        );
+        {
+            let mut drawer = iced_test::Simulator::new(view(&app, window));
+            drawer
+                .find(String::from("Плейлисты"))
+                .expect("the drawer must bring the playlist labels back");
+            let sidebar = drawer
+                .find(iced_test::selector::id("sidebar"))
+                .expect("sidebar");
+            assert_eq!(sidebar.bounds().width, 215.0);
+        }
+
+        app.sidebar_open = false;
         app.window_size = iced::Size::new(1600.0, 680.0);
         let mut wide = iced_test::Simulator::new(view(&app, window));
         wide.find(String::from("Плейлисты"))

@@ -104,10 +104,11 @@ pub enum Key {
     OutputDevice,
     Renderer,
     RendererRestart,
+    RendererCpuUnavailable,
 }
 impl Key {
     /// Every key, for completeness tests. A new key must be added here too.
-    pub const ALL: [Key; 79] = [
+    pub const ALL: [Key; 80] = [
         Key::Library,
         Key::Playlists,
         Key::Favorites,
@@ -187,6 +188,7 @@ impl Key {
         Key::OutputDevice,
         Key::Renderer,
         Key::RendererRestart,
+        Key::RendererCpuUnavailable,
     ];
 }
 
@@ -278,6 +280,9 @@ fn ru(key: Key) -> &'static str {
         Key::OutputDevice => "Устройство вывода",
         Key::Renderer => "Рендер",
         Key::RendererRestart => "Перезапустите приложение, чтобы применить рендер.",
+        Key::RendererCpuUnavailable => {
+            "CPU-рендер недоступен на Windows: кадры замирают после первого."
+        }
     }
 }
 
@@ -362,6 +367,9 @@ fn en(key: Key) -> &'static str {
         Key::OutputDevice => "Output device",
         Key::Renderer => "Renderer",
         Key::RendererRestart => "Restart the app to apply the renderer.",
+        Key::RendererCpuUnavailable => {
+            "CPU rendering is unavailable on Windows: frames freeze after the first one."
+        }
     }
 }
 

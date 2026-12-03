@@ -1,4 +1,4 @@
-﻿//! Audio engine: owns the output device and the current player on its own
+//! Audio engine: owns the output device and the current player on its own
 //! thread, so the UI never blocks on the disk or the sound card.
 
 use std::collections::HashSet;
@@ -982,6 +982,9 @@ impl Audio {
             Ok(device) => device,
             Err(error) => {
                 self.error(error);
+                // The interface labels the device from this state, so it must
+                // learn that the switch did not happen.
+                self.emit_state();
                 return;
             }
         };

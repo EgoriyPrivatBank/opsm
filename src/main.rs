@@ -46,17 +46,23 @@ fn run_primary(updates: Receiver<Vec<String>>, files: Vec<PathBuf>) -> iced::Res
     opsm::app::run(updates, startup)
 }
 
-/// Sets `ICED_BACKEND` from the saved settings unless the environment already
-/// chose a backend. Only the two values iced understands are passed through.
+/// Sets `ICED_BACKEND` unless the environment already chose a backend. On
+/// Windows the GPU backend is forced: the CPU one freezes after the first frame.
 fn apply_renderer() {
     if env::var_os("ICED_BACKEND").is_some() {
         return;
     }
 
-    let renderer = opsm::settings::load().renderer;
-    let backend = match renderer.as_str() {
-        "tiny-skia" => "tiny-skia",
-        _ => "wgpu",
+    let backend = if cfg!(windows) {
+        // iced 0.14 does not present frames with softbuffer on Windows, so the
+        // CPU backend is not offered in the interface there: the window would
+        // freeze after the first frame.
+        "wgpu"
+    } else {
+        match opsm::settings::load().renderer.as_str() {
+            "tiny-skia" => "tiny-skia",
+            _ => "wgpu",
+        }
     };
 
     // SAFETY: no other thread has been spawned yet.

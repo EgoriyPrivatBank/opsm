@@ -12,21 +12,22 @@
   боковая панель — значки, колонки `FillPortion`, убрать пустую колонку 210 px; тесты
   `right_card_visible`/`sidebar_icons_mode` + headless-скриншоты 1100 и 1600 шириной.
 - [x] 1.5 Устройство вывода: список в «Настройки → Звук», `Command::SwitchDevice` при выборе,
-  сообщение об ошибке; тесты `devices_loaded_populates_list` и
-  `device_selected_remembers_choice`.
+  сообщение об ошибке, подпись меняется только после подтверждения движком; тесты
+  `devices_loaded_populates_list` и `device_selection_waits_for_the_engine`.
 
 ## 2. Внешний вид
 
 - [x] 2.1 Набор SVG-иконок Lucide (сетка 24×24, линия 2, монохром) вместо эмодзи/символов:
   окно, плеер, боковая панель, таблица, настройки. Стиль согласован с пользователем (Lucide).
   Значки собираются в `src/icons.rs`, эмодзи в интерфейсе не осталось.
-- [x] 2.2 Переключатель рендера по §8: `Settings.renderer` (`wgpu` по умолчанию из-за зависания
-  `tiny-skia` в iced 0.14 на Windows, `tiny-skia` — явная опция), `ICED_BACKEND` выставляется в
-  `main.rs` до старта iced, список в «Настройки → Оформление» с подсказкой о перезапуске; тесты
-  `renderer_defaults_to_gpu` и `renderer_changed_keeps_choice`; живая проверка логов обоих бэкендов.
+- [x] 2.2 Переключатель рендера по §8: `Settings.renderer` (`wgpu`), `ICED_BACKEND`
+  выставляется в `main.rs` до старта iced; на Windows CPU-режим убран из интерфейса и
+  игнорируется при загрузке (iced 0.14 замирает после первого кадра), на других платформах
+  список `wgpu`/`tiny-skia` с подсказкой о перезапуске; тесты `renderer_defaults_to_gpu` и
+  `renderer_changed_keeps_choice`; живая проверка логов обоих бэкендов.
 
 ## 3. Завершение
 
-- [ ] 3.1 Записи в `docs/bugs.md`, `docs/manual-checks.md`, `docs/status.md`; `openspec
+- [x] 3.1 Записи в `docs/bugs.md`, `docs/manual-checks.md`, `docs/status.md`; `openspec
   validate ui-fixes --strict`; `graphify update .`; по одному коммиту на баг; отчёт
   с ручными проверками. Изменение не архивировать без команды пользователя.
