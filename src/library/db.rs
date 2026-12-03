@@ -14,7 +14,7 @@ use crate::smart::weights;
 
 const TRACK_COLUMNS: &str = "id, path, title, artist, album, genre, year, duration_ms, added_at,
      cover_kind, cover_ref, weight, weight_changed_at, favorite, disliked, lyrics_path,
-     replay_gain, replay_peak, replay_checked";
+     replay_gain, replay_peak, replay_checked, missing";
 
 pub struct Db {
     connection: Connection,
@@ -80,7 +80,8 @@ impl Db {
                     lyrics_path TEXT,
                     replay_gain REAL,
                     replay_peak REAL,
-                    replay_checked INTEGER NOT NULL DEFAULT 0
+                    replay_checked INTEGER NOT NULL DEFAULT 0,
+                    missing INTEGER NOT NULL DEFAULT 0
                  );
                  CREATE INDEX IF NOT EXISTS tracks_artist ON tracks(artist);
                  CREATE INDEX IF NOT EXISTS tracks_album ON tracks(album);
@@ -126,6 +127,7 @@ impl Db {
             ("replay_gain", "REAL"),
             ("replay_peak", "REAL"),
             ("replay_checked", "INTEGER NOT NULL DEFAULT 0"),
+            ("missing", "INTEGER NOT NULL DEFAULT 0"),
         ];
 
         let transaction = self
@@ -204,7 +206,8 @@ impl Db {
                         cover_ref = excluded.cover_ref,
                         replay_gain = excluded.replay_gain,
                         replay_peak = excluded.replay_peak,
-                        replay_checked = excluded.replay_checked",
+                        replay_checked = excluded.replay_checked,
+                        missing = 0",
                     params![
                         input.path,
                         input.title,
@@ -268,8 +271,9 @@ impl Db {
         }
 
         let sql = format!(
-            "DELETE FROM tracks
+            "UPDATE tracks SET missing = 1
              WHERE path NOT IN (SELECT path FROM scan_seen)
+               AND missing = 0
                AND ({condition})"
         );
 
@@ -299,7 +303,7 @@ impl Db {
         let sql = format!(
             "SELECT {TRACK_COLUMNS}
              FROM tracks
-             WHERE search_key LIKE ?1 ESCAPE '\\'
+             WHERE missing = 0 AND search_key LIKE ?1 ESCAPE '\\'
              ORDER BY {order} {direction}, title COLLATE NOCASE"
         );
 
@@ -581,7 +585,7 @@ impl Db {
     pub fn albums(&self) -> Result<Vec<GroupSummary>, String> {
         self.summaries(
             "SELECT album, artist, COUNT(*) FROM tracks
-             WHERE album <> ''
+             WHERE missing = 0 AND album <> ''
              GROUP BY album, artist
              ORDER BY album COLLATE NOCASE, artist COLLATE NOCASE",
         )
@@ -590,7 +594,7 @@ impl Db {
     pub fn artists(&self) -> Result<Vec<GroupSummary>, String> {
         self.summaries(
             "SELECT artist, '', COUNT(*) FROM tracks
-             WHERE artist <> ''
+             WHERE missing = 0 AND artist <> ''
              GROUP BY artist
              ORDER BY artist COLLATE NOCASE",
         )
@@ -599,7 +603,7 @@ impl Db {
     pub fn genres(&self) -> Result<Vec<GroupSummary>, String> {
         self.summaries(
             "SELECT genre, '', COUNT(*) FROM tracks
-             WHERE genre <> ''
+             WHERE missing = 0 AND genre <> ''
              GROUP BY genre
              ORDER BY genre COLLATE NOCASE",
         )
@@ -608,7 +612,7 @@ impl Db {
     pub fn duplicates(&self) -> Result<Vec<DuplicateGroup>, String> {
         let mut statement = self
             .connection
-            .prepare("SELECT title, artist, duration_ms, path FROM tracks")
+            .prepare("SELECT title, artist, duration_ms, path FROM tracks WHERE missing = 0")
             .map_err(|error| error.to_string())?;
         let rows = statement
             .query_map([], |row| {
@@ -653,7 +657,7 @@ impl Db {
 
     pub fn count(&self) -> Result<usize, String> {
         self.connection
-            .query_row("SELECT COUNT(*) FROM tracks", [], |row| {
+            .query_row("SELECT COUNT(*) FROM tracks WHERE missing = 0", [], |row| {
                 row.get::<_, i64>(0)
             })
             .map(|count| count as usize)
@@ -701,7 +705,7 @@ fn track_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {
         replay_gain: row.get(16)?,
         replay_peak: row.get(17)?,
         replay_checked: row.get::<_, i64>(18)? != 0,
-        missing: false,
+        missing: row.get::<_, i64>(19)? != 0,
     })
 }
 
@@ -1258,6 +1262,44 @@ mod tests {
         let tracks = db.playlist_tracks(id).unwrap();
         assert!(!tracks[0].missing);
         assert_eq!(tracks[0].title, "One");
+    }
+
+    #[test]
+    fn favorites_kept_when_file_disappears() {
+        let separator = std::path::MAIN_SEPARATOR;
+        let root = std::path::PathBuf::from(format!("{separator}Music"));
+        let mut track = input("Kept", "Band", "Album");
+        track.path = format!("{separator}Music{separator}Kept.mp3");
+
+        let mut db = Db::open_in_memory().unwrap();
+        db.apply_batch(&[track.clone()]).unwrap();
+        db.set_favorite(&track.path, true).unwrap();
+        db.set_lyrics_path(&track.path, Some("/music/Band/Kept.lrc"))
+            .unwrap();
+
+        db.begin_scan(std::slice::from_ref(&root), 0).unwrap();
+        db.finish_scan(&[]).unwrap();
+
+        assert_eq!(db.count().unwrap(), 0);
+        assert!(db.tracks(&TrackFilter::default()).unwrap().is_empty());
+
+        let favorites = db.favorites().unwrap();
+        assert_eq!(favorites.len(), 1);
+        assert!(favorites[0].missing);
+        assert!(favorites[0].favorite);
+        assert_eq!(
+            favorites[0].lyrics_path.as_deref(),
+            Some("/music/Band/Kept.lrc")
+        );
+
+        db.begin_scan(&[root], 1).unwrap();
+        db.apply_batch(&[track]).unwrap();
+        db.finish_scan(&[]).unwrap();
+
+        let favorites = db.favorites().unwrap();
+        assert_eq!(favorites.len(), 1);
+        assert!(!favorites[0].missing);
+        assert!(favorites[0].favorite);
     }
 
     #[test]

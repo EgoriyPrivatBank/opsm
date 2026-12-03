@@ -26,7 +26,7 @@
 
 ## 5. Известные баги
 
-- [ ] 5.1 «Избранное» при исчезновении файла: delta-спека `playlists-favorites`, падающий тест, исправление; запись в `docs/bugs.md` (`cargo test favorites_kept`).
+- [x] 5.1 «Избранное» при исчезновении файла: delta-спека `playlists-favorites`, падающий тест, исправление; запись в `docs/bugs.md` (`cargo test favorites_kept`).
 - [ ] 5.2 Кроссфейд: смена устройства вывода не теряет остаток уходящего трека; delta-спека `audio-playback`, тест и исправление (`cargo test crossfade_device`).
 - [ ] 5.3 Кроссфейд: перемотка во время перехода двигает оба трека; delta-спека `audio-playback`, тест и исправление (`cargo test crossfade_seek`).
 - [ ] 5.4 Меню трея на языке интерфейса; delta-спека `system-integration`, тест строк меню и исправление (`cargo test tray_language`).
