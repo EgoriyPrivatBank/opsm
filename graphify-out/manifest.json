@@ -132,9 +132,9 @@
     "semantic_hash": ""
   },
   "src/audio/engine.rs": {
-    "mtime": 1796314550.324712,
-    "seen": 1796314732.3411882,
-    "ast_hash": "5a0ff2e8268eeacd11b2dbf5550bc7b5",
+    "mtime": 1796315347.6909785,
+    "seen": 1796315504.7242913,
+    "ast_hash": "004d6b18249f852ec5f476e7cd1a4937",
     "semantic_hash": ""
   },
   "src/audio/queue.rs": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "docs/status.md": {
-    "mtime": 1796314724.0450149,
-    "seen": 1796314732.3412783,
-    "ast_hash": "2632e128b80d9e1e7e576dc3e4b27443",
+    "mtime": 1796315490.9245653,
+    "seen": 1796315504.7243736,
+    "ast_hash": "61ded265c8c2fbf74c7ba7f4e90d0927",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-03-stage5-playlists-weights-lyrics/design.md": {
@@ -762,15 +762,15 @@
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/tasks.md": {
-    "mtime": 1796314462.880644,
-    "seen": 1796314732.341369,
-    "ast_hash": "0adeb5207037c6801144b67e2f95d82e",
+    "mtime": 1796315484.13587,
+    "seen": 1796315504.7244577,
+    "ast_hash": "a96aa4ccf8a464a09ba820e2a35fe014",
     "semantic_hash": ""
   },
   "docs/bugs.md": {
-    "mtime": 1796314458.8004396,
-    "seen": 1796314732.3412597,
-    "ast_hash": "01172f51aa4b48984914e4c6d8a16dc0",
+    "mtime": 1796315478.2993627,
+    "seen": 1796315504.7243571,
+    "ast_hash": "05ce7b54b5a256dd93ee0efc70deb339",
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/playlists-favorites/spec.md": {
@@ -780,15 +780,15 @@
     "semantic_hash": ""
   },
   "docs/manual-checks.md": {
-    "mtime": 1796314466.1487944,
-    "seen": 1796314732.3412638,
-    "ast_hash": "08e30584b20b5064407c83c7c80c4818",
+    "mtime": 1796315481.3513453,
+    "seen": 1796315504.7243612,
+    "ast_hash": "5105ba5fffc23ea03b5f5d5fe1fd906c",
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/audio-playback/spec.md": {
-    "mtime": 1796314749.0528877,
-    "seen": 1796314772.2323763,
-    "ast_hash": "095baf7f7e5ce22e6e222917e0445baf",
+    "mtime": 1796315474.7185113,
+    "seen": 1796315504.7244525,
+    "ast_hash": "8845262388a12eee7061be54ceb4481d",
     "semantic_hash": ""
   }
 }

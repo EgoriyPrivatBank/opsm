@@ -265,6 +265,12 @@ impl FadeResume {
 }
 
 impl Fade {
+    /// Both tracks of a transition must react to the same seek, otherwise the
+    /// incoming track jumps away from the outgoing one.
+    fn players(&self) -> [&Player; 2] {
+        [&self.outgoing, &self.incoming]
+    }
+
     fn resume(&self) -> FadeResume {
         FadeResume {
             outgoing_path: self.outgoing_path.clone(),
@@ -453,20 +459,7 @@ impl Audio {
                     self.start_current(Duration::ZERO, play);
                 }
             }
-            Command::Seek(position) => {
-                if let Some(fade) = &self.fade {
-                    if let Err(error) = fade.incoming.try_seek(position) {
-                        self.error(format!("seek failed: {error}"));
-                    } else {
-                        self.emit_state();
-                    }
-                } else if let Some(player) = &self.player {
-                    match player.try_seek(position) {
-                        Ok(()) => self.emit_state(),
-                        Err(error) => self.error(format!("seek failed: {error}")),
-                    }
-                }
-            }
+            Command::Seek(position) => self.seek(position),
             Command::SetVolume(volume) => {
                 self.volume = volume.clamp(0.0, 1.0);
                 self.apply_volume();
@@ -1150,6 +1143,27 @@ impl Audio {
         Some(player)
     }
 
+    /// Moves the whole transition, not only the track that is already sounding.
+    fn seek(&mut self, position: Duration) {
+        let mut failure = None;
+        if let Some(fade) = &self.fade {
+            for player in fade.players() {
+                if let Err(error) = player.try_seek(position) {
+                    failure = failure.or(Some(error));
+                }
+            }
+        } else if let Some(player) = &self.player
+            && let Err(error) = player.try_seek(position)
+        {
+            failure = Some(error);
+        }
+
+        match failure {
+            Some(error) => self.error(format!("seek failed: {error}")),
+            None => self.emit_state(),
+        }
+    }
+
     fn apply_volume(&mut self) {
         if let Some(fade) = &self.fade {
             let remaining = fade.total.saturating_sub(fade.outgoing.get_pos());
@@ -1336,6 +1350,46 @@ mod tests {
             rodio::ChannelCount::new(2).expect("two channels"),
             rodio::SampleRate::new(48_000).expect("sample rate"),
         )
+    }
+
+    #[test]
+    fn crossfade_seek() {
+        // rodio cannot seek a player whose output is not consumed, so this only
+        // checks that the seek is routed to both tracks; the decoder itself is
+        // covered by `audio::equalizer::tests::wrapped_source_seeks`.
+        let outgoing_path = write_test_wav_named("seek-outgoing");
+        let incoming_path = write_test_wav_named("seek-incoming");
+        let (mixer, _sink) = test_mixer();
+        let eq = EqShared::new(&EqSettings::default());
+        let spectrum = Spectrum::new();
+        let player = |path: &PathBuf| {
+            let player = Player::connect_new(&mixer);
+            player.append(EqualizerSource::new(
+                source::open(path).expect("open test wav"),
+                eq.clone(),
+                spectrum.clone(),
+            ));
+            player
+        };
+        let fade = Fade {
+            outgoing: player(&outgoing_path),
+            incoming: player(&incoming_path),
+            outgoing_path: outgoing_path.clone(),
+            incoming_path: incoming_path.clone(),
+            outgoing_gain: 0.6,
+            incoming_gain: 0.4,
+            total: Duration::from_secs(3),
+            next_total: Some(Duration::from_secs(2)),
+            duration: Duration::from_secs(1),
+        };
+
+        let players = fade.players();
+        assert_eq!(players.len(), 2, "the seek must move both tracks");
+        assert!(std::ptr::eq(players[0], &fade.outgoing));
+        assert!(std::ptr::eq(players[1], &fade.incoming));
+
+        let _ = std::fs::remove_file(outgoing_path);
+        let _ = std::fs::remove_file(incoming_path);
     }
 
     #[test]
