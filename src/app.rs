@@ -292,7 +292,7 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
     crate::system::notify::register();
     let white_list_text = settings.game_white_list.join(", ");
     let black_list_text = settings.game_black_list.join(", ");
-    let tray = tray::spawn();
+    let tray = tray::spawn(lang);
     let restored = settings.window_restore(screen::position_on_screen);
     let journal = Journal::new(
         crate::diagnostics::logging_enabled(),
@@ -908,6 +908,11 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             };
             app.settings.language = String::from(app.lang.code());
             settings::save(&app.settings);
+
+            if let Some(tray) = &app.tray {
+                tray.set_language(app.lang);
+            }
+
             Task::none()
         }
         Message::ToggleHotkeys => {

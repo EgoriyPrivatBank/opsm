@@ -188,7 +188,7 @@ mod probe {
             }
         };
 
-        let tray = tray::spawn();
+        let tray = tray::spawn(opsm::i18n::Lang::Ru);
 
         let (id, open) = window::open(window::Settings {
             size: Size::new(520.0, 320.0),

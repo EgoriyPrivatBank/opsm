@@ -6,12 +6,33 @@ use std::thread;
 
 use crossbeam_channel::Receiver;
 
+use crate::i18n::{self, Key, Lang};
 use crate::system::TrayCommand;
+
+/// Menu labels for one interface language. Kept separate from the tray thread
+/// so the wording can be tested without a desktop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrayLabels {
+    pub play_pause: &'static str,
+    pub next: &'static str,
+    pub previous: &'static str,
+    pub quit: &'static str,
+}
+
+pub fn labels(lang: Lang) -> TrayLabels {
+    TrayLabels {
+        play_pause: i18n::text(lang, Key::TrayPlayPause),
+        next: i18n::text(lang, Key::Next),
+        previous: i18n::text(lang, Key::Previous),
+        quit: i18n::text(lang, Key::Quit),
+    }
+}
 
 /// Handle to the running tray. Dropping it removes the icon.
 pub struct Tray {
     pub commands: Receiver<TrayCommand>,
     title: Arc<Mutex<String>>,
+    lang: Arc<Mutex<Lang>>,
     thread_id: u32,
 }
 
@@ -28,6 +49,23 @@ impl Tray {
             windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(
                 self.thread_id,
                 WM_TRAY_UPDATE,
+                0,
+                0,
+            );
+        }
+    }
+
+    /// Relabels the menu after the interface language changed.
+    pub fn set_language(&self, lang: Lang) {
+        if let Ok(mut current) = self.lang.lock() {
+            *current = lang;
+        }
+
+        // SAFETY: posting to the tray thread, which created a message queue.
+        unsafe {
+            windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(
+                self.thread_id,
+                WM_TRAY_LANGUAGE,
                 0,
                 0,
             );
@@ -54,17 +92,29 @@ impl Drop for Tray {
 }
 
 const WM_TRAY_UPDATE: u32 = 0x8000 + 1;
+const WM_TRAY_LANGUAGE: u32 = 0x8000 + 2;
 
 /// Starts the tray thread and returns its handle.
-pub fn spawn() -> Option<Tray> {
+pub fn spawn(lang: Lang) -> Option<Tray> {
     let (commands, receiver) = crossbeam_channel::unbounded();
     let title = Arc::new(Mutex::new(String::from("—")));
+    let language = Arc::new(Mutex::new(lang));
     let (id_sender, id_receiver) = std::sync::mpsc::channel();
     let thread_title = title.clone();
+    let thread_language = language.clone();
+    let thread_labels = labels(lang);
 
     thread::Builder::new()
         .name(String::from("opsm-tray"))
-        .spawn(move || run(commands, id_sender, thread_title))
+        .spawn(move || {
+            run(
+                commands,
+                id_sender,
+                thread_title,
+                thread_language,
+                thread_labels,
+            )
+        })
         .ok()?;
 
     let thread_id = id_receiver.recv().ok()?;
@@ -72,6 +122,7 @@ pub fn spawn() -> Option<Tray> {
     Some(Tray {
         commands: receiver,
         title,
+        lang: language,
         thread_id,
     })
 }
@@ -103,6 +154,8 @@ fn run(
     sender: crossbeam_channel::Sender<TrayCommand>,
     id_sender: std::sync::mpsc::Sender<u32>,
     title: Arc<Mutex<String>>,
+    lang: Arc<Mutex<Lang>>,
+    labels: TrayLabels,
 ) {
     use tray_icon::menu::{Menu, MenuEvent, MenuItem};
     use tray_icon::{Icon, TrayIconBuilder};
@@ -117,11 +170,11 @@ fn run(
     let thread_id = unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() };
 
     let menu = Menu::new();
-    let play_pause = MenuItem::new("Играть / Пауза", true, None);
-    let next = MenuItem::new("Следующий", true, None);
-    let previous = MenuItem::new("Предыдущий", true, None);
+    let play_pause = MenuItem::new(labels.play_pause, true, None);
+    let next = MenuItem::new(labels.next, true, None);
+    let previous = MenuItem::new(labels.previous, true, None);
     let title_item = MenuItem::new("—", false, None);
-    let quit = MenuItem::new("Выход", true, None);
+    let quit = MenuItem::new(labels.quit, true, None);
 
     let ids = [
         play_pause.id().clone(),
@@ -221,16 +274,38 @@ fn run(
 
     log::info!("tray: icon is shown, menu is ready");
 
-    pump_messages(&title, &title_item, &tray);
+    pump_messages(
+        &title,
+        &lang,
+        Items {
+            play_pause: &play_pause,
+            next: &next,
+            previous: &previous,
+            quit: &quit,
+            title: &title_item,
+        },
+        &tray,
+    );
 
     drop(tray);
     log::info!("tray: removed");
 }
 
-/// Runs the tray message loop and applies title updates on this thread.
+/// Menu items whose text depends on the interface language.
+struct Items<'a> {
+    play_pause: &'a tray_icon::menu::MenuItem,
+    next: &'a tray_icon::menu::MenuItem,
+    previous: &'a tray_icon::menu::MenuItem,
+    quit: &'a tray_icon::menu::MenuItem,
+    title: &'a tray_icon::menu::MenuItem,
+}
+
+/// Runs the tray message loop and applies title and language updates on this
+/// thread.
 fn pump_messages(
     title: &Arc<Mutex<String>>,
-    title_item: &tray_icon::menu::MenuItem,
+    lang: &Arc<Mutex<Lang>>,
+    items: Items<'_>,
     tray: &tray_icon::TrayIcon,
 ) {
     use std::mem::zeroed;
@@ -248,12 +323,23 @@ fn pump_messages(
                 break;
             }
 
+            if message.message == WM_TRAY_LANGUAGE {
+                let current = lang.lock().map(|lang| *lang).unwrap_or(Lang::Ru);
+                let labels = labels(current);
+                log::info!("tray: language {}", current.code());
+                items.play_pause.set_text(labels.play_pause);
+                items.next.set_text(labels.next);
+                items.previous.set_text(labels.previous);
+                items.quit.set_text(labels.quit);
+                continue;
+            }
+
             if message.message == WM_TRAY_UPDATE {
                 let current = title.lock().map(|title| title.clone()).unwrap_or_default();
 
                 if !current.is_empty() {
                     log::info!("tray: title {current}");
-                    title_item.set_text(&current);
+                    items.title.set_text(&current);
                     let tooltip = if current == "—" {
                         String::from("OPSM")
                     } else {
@@ -277,6 +363,21 @@ mod tests {
 
     #[test]
     fn tray_spawn_never_panics_without_a_desktop() {
-        drop(spawn());
+        drop(spawn(crate::i18n::Lang::Ru));
+    }
+
+    #[test]
+    fn tray_language() {
+        let ru = labels(crate::i18n::Lang::Ru);
+        let en = labels(crate::i18n::Lang::En);
+
+        assert_eq!(ru.play_pause, "Играть / Пауза");
+        assert_eq!(en.play_pause, "Play / Pause");
+        assert_eq!(ru.next, "Следующий");
+        assert_eq!(en.next, "Next");
+        assert_eq!(ru.previous, "Предыдущий");
+        assert_eq!(en.previous, "Previous");
+        assert_eq!(ru.quit, "Выход");
+        assert_eq!(en.quit, "Exit");
     }
 }

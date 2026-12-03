@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "src/app.rs": {
-    "mtime": 1796311685.4469082,
-    "seen": 1796312113.215606,
-    "ast_hash": "0c2bbee07612ff91d14d242e9bd00787",
+    "mtime": 1796317720.3744051,
+    "seen": 1796318214.7662034,
+    "ast_hash": "bcaf80c365fbce3d69f7d2d931788cbd",
     "semantic_hash": ""
   },
   "src/audio/crossfade.rs": {
@@ -42,9 +42,9 @@
     "semantic_hash": ""
   },
   "src/bin/probe.rs": {
-    "mtime": 1796294301.323851,
-    "seen": 1796302192.5958605,
-    "ast_hash": "c456a76e67b61dad84b81665053f17f1",
+    "mtime": 1796317880.8109272,
+    "seen": 1796318214.7662275,
+    "ast_hash": "f8114313c7370b79479b22840373c9a4",
     "semantic_hash": ""
   },
   "src/lib.rs": {
@@ -66,9 +66,9 @@
     "semantic_hash": ""
   },
   "src/system/tray.rs": {
-    "mtime": 1796301844.807408,
-    "seen": 1796302192.595893,
-    "ast_hash": "253cbb80a4091ded5bd0f59a808cd65e",
+    "mtime": 1796317848.712554,
+    "seen": 1796318214.7662666,
+    "ast_hash": "714424685df9f44f93d3bffeeda8e7e5",
     "semantic_hash": ""
   },
   "docs/music_player_functions.txt": {
@@ -432,9 +432,9 @@
     "semantic_hash": ""
   },
   "src/i18n.rs": {
-    "mtime": 1796304315.3333893,
-    "seen": 1796305847.056281,
-    "ast_hash": "0e0007a44350ed341a5733f6274e0150",
+    "mtime": 1796317642.9984171,
+    "seen": 1796318214.766232,
+    "ast_hash": "75b6f94d43d171610638f2e858c21a83",
     "semantic_hash": ""
   },
   "src/settings.rs": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "docs/status.md": {
-    "mtime": 1796315490.9245653,
-    "seen": 1796315504.7243736,
-    "ast_hash": "61ded265c8c2fbf74c7ba7f4e90d0927",
+    "mtime": 1796318196.5607798,
+    "seen": 1796318214.7662952,
+    "ast_hash": "e6c9f7a79daf7b1814eea6a03ba1ee1c",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-03-stage5-playlists-weights-lyrics/design.md": {
@@ -762,15 +762,15 @@
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/tasks.md": {
-    "mtime": 1796315484.13587,
-    "seen": 1796315504.7244577,
-    "ast_hash": "a96aa4ccf8a464a09ba820e2a35fe014",
+    "mtime": 1796318203.055282,
+    "seen": 1796318214.766381,
+    "ast_hash": "647b585764cf40fd7b74bd36c084edf0",
     "semantic_hash": ""
   },
   "docs/bugs.md": {
-    "mtime": 1796315478.2993627,
-    "seen": 1796315504.7243571,
-    "ast_hash": "05ce7b54b5a256dd93ee0efc70deb339",
+    "mtime": 1796318199.8962033,
+    "seen": 1796318214.7662778,
+    "ast_hash": "5c1eae2a370fdcf0baf913fe58099a6e",
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/playlists-favorites/spec.md": {
@@ -780,15 +780,21 @@
     "semantic_hash": ""
   },
   "docs/manual-checks.md": {
-    "mtime": 1796315481.3513453,
-    "seen": 1796315504.7243612,
-    "ast_hash": "5105ba5fffc23ea03b5f5d5fe1fd906c",
+    "mtime": 1796318151.2112908,
+    "seen": 1796318214.7662818,
+    "ast_hash": "1d5a8bb84330f1a368481f56ae5fc353",
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/audio-playback/spec.md": {
     "mtime": 1796315474.7185113,
     "seen": 1796315504.7244525,
     "ast_hash": "8845262388a12eee7061be54ceb4481d",
+    "semantic_hash": ""
+  },
+  "openspec/changes/gui-testing/specs/system-integration/spec.md": {
+    "mtime": 1796318161.2032928,
+    "seen": 1796318214.766379,
+    "ast_hash": "278f8914c0f11ee04331c7ddd333c57b",
     "semantic_hash": ""
   }
 }

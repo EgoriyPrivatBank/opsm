@@ -29,7 +29,7 @@
 - [x] 5.1 «Избранное» при исчезновении файла: delta-спека `playlists-favorites`, падающий тест, исправление; запись в `docs/bugs.md` (`cargo test favorites_kept`).
 - [x] 5.2 Кроссфейд: смена устройства вывода не теряет остаток уходящего трека; delta-спека `audio-playback`, тест и исправление (`cargo test crossfade_device`).
 - [x] 5.3 Кроссфейд: перемотка во время перехода двигает оба трека; delta-спека `audio-playback`, тест и исправление (`cargo test crossfade_seek`).
-- [ ] 5.4 Меню трея на языке интерфейса; delta-спека `system-integration`, тест строк меню и исправление (`cargo test tray_language`).
+- [x] 5.4 Меню трея на языке интерфейса; delta-спека `system-integration`, тест строк меню и исправление (`cargo test tray_language`).
 - [ ] 5.5 Win+D и «Свернуть» панели задач → трей: исследовать API, при невозможности — объяснение в `docs/bugs.md` и `design.md`, ручной пункт (`cargo test`).
 - [ ] 5.6 Внешний файл при активном поиске разрешается в запись библиотеки; delta-спека `music-library`, тест и исправление (`cargo test external_file_search`).
 - [ ] 5.7 Память окна: флаг «развёрнуто» при выходе из трея со свёрнутым окном; delta-спека `settings-storage`, тест и исправление (`cargo test window_maximized_quit`).

@@ -96,6 +96,8 @@ pub enum Key {
     Notifications,
     ReloadTheme,
     TrayAndGames,
+    TrayPlayPause,
+    Quit,
 }
 
 pub fn text(lang: Lang, key: Key) -> &'static str {
@@ -178,6 +180,8 @@ fn ru(key: Key) -> &'static str {
         Key::Notifications => "Уведомления",
         Key::ReloadTheme => "Перезагрузить тему",
         Key::TrayAndGames => "Трей и игры",
+        Key::TrayPlayPause => "Играть / Пауза",
+        Key::Quit => "Выход",
     }
 }
 
@@ -254,5 +258,7 @@ fn en(key: Key) -> &'static str {
         Key::Notifications => "Notifications",
         Key::ReloadTheme => "Reload theme",
         Key::TrayAndGames => "Tray and games",
+        Key::TrayPlayPause => "Play / Pause",
+        Key::Quit => "Exit",
     }
 }
