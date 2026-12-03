@@ -12,9 +12,11 @@ use iced::{
 };
 
 use crate::audio::engine::{Command, Engine, Event as AudioEvent, PlaybackState};
-use crate::audio::queue::Repeat;
+use crate::audio::queue::{QueueTrack, Repeat};
 use crate::i18n::{self, Key, Lang};
-use crate::library::{GroupSummary, Library, LibraryEvent, SortKey, Track, TrackFilter};
+use crate::library::{
+    GroupSummary, Library, LibraryEvent, PlayEvent, PlaylistSummary, SortKey, Track, TrackFilter,
+};
 use crate::paths;
 use crate::settings::{self, Settings};
 use crate::theme::{self, Palette};
@@ -66,6 +68,10 @@ pub struct App {
     playback: Option<PlaybackState>,
     current: Option<Track>,
     queue: Vec<Track>,
+    playlists: Vec<PlaylistSummary>,
+    playlist_tracks: Vec<Track>,
+    playlist_name: String,
+    active_playlist: Option<i64>,
     scan: Option<(usize, usize)>,
     error: Option<String>,
     onboarding: bool,
@@ -125,6 +131,9 @@ fn boot() -> (App, Task<Message>) {
     };
     let engine = Engine::spawn();
     engine.send(Command::SetVolume(settings.volume));
+    engine.send(Command::SetExcludeDisliked(
+        settings.dislike_mode == "exclude",
+    ));
 
     let onboarding = settings.folders.is_empty();
     let mut app = App {
@@ -146,6 +155,10 @@ fn boot() -> (App, Task<Message>) {
         playback: None,
         current: None,
         queue: Vec::new(),
+        playlists: Vec::new(),
+        playlist_tracks: Vec::new(),
+        playlist_name: String::new(),
+        active_playlist: None,
         scan: None,
         error: None,
         onboarding,
@@ -387,16 +400,11 @@ impl App {
     }
 
     fn play_index(&mut self, index: usize) {
-        let tracks: Vec<PathBuf> = self
-            .tracks
-            .iter()
-            .map(|track| PathBuf::from(&track.path))
-            .collect();
-
-        if tracks.is_empty() || index >= tracks.len() {
+        if index >= self.tracks.len() {
             return;
         }
 
+        let tracks = self.queue_tracks(&self.tracks);
         self.queue = self.tracks.clone();
         self.send(Command::SetQueue {
             tracks,
@@ -405,19 +413,54 @@ impl App {
     }
 
     fn play_queue_index(&mut self, index: usize) {
-        let tracks: Vec<PathBuf> = self
-            .queue
-            .iter()
-            .map(|track| PathBuf::from(&track.path))
-            .collect();
-
-        if tracks.is_empty() || index >= tracks.len() {
+        if index >= self.queue.len() {
             return;
         }
 
+        let tracks = self.queue_tracks(&self.queue);
         self.send(Command::SetQueue {
             tracks,
             start: index,
+        });
+    }
+
+    fn queue_tracks(&self, tracks: &[Track]) -> Vec<QueueTrack> {
+        tracks
+            .iter()
+            .map(|track| QueueTrack {
+                path: PathBuf::from(&track.path),
+                weight: track.weight,
+                disliked: track.disliked,
+            })
+            .collect()
+    }
+
+    fn apply_track_update(&mut self, track: Track) {
+        let path = track.path.clone();
+
+        for item in self.tracks.iter_mut().chain(self.queue.iter_mut()) {
+            if item.path == path {
+                *item = track.clone();
+            }
+        }
+
+        for item in &mut self.playlist_tracks {
+            if item.path == path {
+                *item = track.clone();
+            }
+        }
+
+        if self
+            .current
+            .as_ref()
+            .is_some_and(|current| current.path == path)
+        {
+            self.current = Some(track.clone());
+        }
+
+        self.send(Command::SetWeight {
+            path: PathBuf::from(&track.path),
+            weight: track.weight,
         });
     }
 
@@ -430,43 +473,61 @@ impl App {
                         let path = path.to_string_lossy().into_owned();
                         self.current = self.tracks.iter().find(|track| track.path == path).cloned();
                     }
+                    AudioEvent::Played { path, completed } => {
+                        if let Some(library) = &self.library {
+                            library.apply_play_event(
+                                path.to_string_lossy().into_owned(),
+                                if completed {
+                                    PlayEvent::Finish
+                                } else {
+                                    PlayEvent::Skip
+                                },
+                            );
+                        }
+                    }
                     AudioEvent::Error(error) => self.error = Some(error),
                 }
             }
         }
 
+        let mut library_events = Vec::new();
+
         if let Some(library) = &self.library {
             while let Ok(event) = library.events().try_recv() {
-                match event {
-                    LibraryEvent::Tracks(tracks) => {
-                        log::info!("library: {} tracks", tracks.len());
-                        self.tracks = tracks;
-                    }
-                    LibraryEvent::Albums(albums) => self.albums = albums,
-                    LibraryEvent::Artists(artists) => self.artists = artists,
-                    LibraryEvent::Genres(genres) => self.genres = genres,
-                    LibraryEvent::ScanProgress { done, total, .. } => {
-                        log::info!("scan progress {done}/{total}");
-                        self.scan = Some((done, total));
-                    }
-                    LibraryEvent::ScanFinished {
-                        added,
-                        removed,
-                        errors,
-                    } => {
-                        log::info!("scan finished: +{added} -{removed} errors {errors}");
-                        self.scan = None;
-                        self.query_tracks();
-                    }
-                    LibraryEvent::Duplicates(_) => {}
-                    LibraryEvent::TrackUpdated(_)
-                    | LibraryEvent::Playlists(_)
-                    | LibraryEvent::PlaylistCreated(_)
-                    | LibraryEvent::PlaylistTracks(_) => {}
-                    LibraryEvent::Error(error) => {
-                        log::error!("library: {error}");
-                        self.error = Some(error);
-                    }
+                library_events.push(event);
+            }
+        }
+
+        for event in library_events {
+            match event {
+                LibraryEvent::Tracks(tracks) => {
+                    log::info!("library: {} tracks", tracks.len());
+                    self.tracks = tracks;
+                }
+                LibraryEvent::Albums(albums) => self.albums = albums,
+                LibraryEvent::Artists(artists) => self.artists = artists,
+                LibraryEvent::Genres(genres) => self.genres = genres,
+                LibraryEvent::ScanProgress { done, total, .. } => {
+                    log::info!("scan progress {done}/{total}");
+                    self.scan = Some((done, total));
+                }
+                LibraryEvent::ScanFinished {
+                    added,
+                    removed,
+                    errors,
+                } => {
+                    log::info!("scan finished: +{added} -{removed} errors {errors}");
+                    self.scan = None;
+                    self.query_tracks();
+                }
+                LibraryEvent::Duplicates(_) => {}
+                LibraryEvent::TrackUpdated(track) => self.apply_track_update(*track),
+                LibraryEvent::Playlists(playlists) => self.playlists = playlists,
+                LibraryEvent::PlaylistCreated(_) => {}
+                LibraryEvent::PlaylistTracks(tracks) => self.playlist_tracks = tracks,
+                LibraryEvent::Error(error) => {
+                    log::error!("library: {error}");
+                    self.error = Some(error);
                 }
             }
         }

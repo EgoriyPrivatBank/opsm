@@ -9,14 +9,18 @@ use crossbeam_channel::{Receiver, Sender};
 use rodio::{MixerDeviceSink, Player};
 
 use crate::audio::device;
-use crate::audio::queue::{Queue, Repeat};
+use crate::audio::queue::{Queue, QueueTrack, Repeat};
 use crate::audio::source;
+use crate::smart::weights;
 
 const STATE_INTERVAL: Duration = Duration::from_millis(100);
 
 #[derive(Debug, Clone)]
 pub enum Command {
-    SetQueue { tracks: Vec<PathBuf>, start: usize },
+    SetQueue {
+        tracks: Vec<QueueTrack>,
+        start: usize,
+    },
     Play,
     Pause,
     Toggle,
@@ -28,6 +32,11 @@ pub enum Command {
     SetMuted(bool),
     SetShuffle(bool),
     SetRepeat(Repeat),
+    SetWeight {
+        path: PathBuf,
+        weight: f64,
+    },
+    SetExcludeDisliked(bool),
     SwitchDevice(String),
     Shutdown,
 }
@@ -52,6 +61,11 @@ pub enum Event {
     TrackChanged {
         path: PathBuf,
         duration: Option<Duration>,
+    },
+    /// The track left playback: `completed` is true after a full listen.
+    Played {
+        path: PathBuf,
+        completed: bool,
     },
     Error(String),
 }
@@ -148,6 +162,7 @@ impl Audio {
     fn handle(&mut self, command: Command) -> bool {
         match command {
             Command::SetQueue { tracks, start } => {
+                self.count_user_switch();
                 self.queue.set_tracks(tracks, start);
                 self.start_current(Duration::ZERO, true);
             }
@@ -195,6 +210,7 @@ impl Audio {
                 self.emit_state();
             }
             Command::Next => {
+                self.count_user_switch();
                 let play = self.playback_after_selection();
 
                 if self.queue.next(false).is_some() {
@@ -207,6 +223,7 @@ impl Audio {
                 }
             }
             Command::Previous => {
+                self.count_user_switch();
                 let play = self.playback_after_selection();
 
                 if self.queue.previous().is_some() {
@@ -239,6 +256,12 @@ impl Audio {
                 self.queue.set_repeat(repeat);
                 self.emit_state();
             }
+            Command::SetWeight { path, weight } => {
+                self.queue.set_weight(&path, weight);
+            }
+            Command::SetExcludeDisliked(exclude) => {
+                self.queue.set_exclude_disliked(exclude);
+            }
             Command::SwitchDevice(name) => {
                 self.switch_device(&name);
             }
@@ -256,6 +279,13 @@ impl Audio {
             };
 
             if player.empty() {
+                if let Some(path) = self.queue.current_path().map(PathBuf::from) {
+                    let _ = self.events.send(Event::Played {
+                        path,
+                        completed: true,
+                    });
+                }
+
                 if self.queue.next(true).is_some() {
                     self.start_current(Duration::ZERO, true);
                 } else {
@@ -280,6 +310,23 @@ impl Audio {
             self.playing
         } else {
             true
+        }
+    }
+
+    /// A user switch inside the first 30 seconds lowers the weight.
+    fn count_user_switch(&self) {
+        let (Some(path), Some(player)) = (self.queue.current_path(), self.player.as_ref()) else {
+            return;
+        };
+
+        let duration = self.duration.unwrap_or_default();
+        let position = player.get_pos();
+
+        if weights::is_skip(position, duration) {
+            let _ = self.events.send(Event::Played {
+                path: path.to_path_buf(),
+                completed: false,
+            });
         }
     }
 

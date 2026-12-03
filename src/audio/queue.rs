@@ -10,16 +10,33 @@ pub enum Repeat {
     All,
 }
 
+/// One queue slot: path plus what smart shuffle needs to know about it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct QueueTrack {
+    pub path: PathBuf,
+    pub weight: f64,
+    pub disliked: bool,
+}
+
+impl QueueTrack {
+    pub fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            weight: 1.0,
+            disliked: false,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Queue {
-    tracks: Vec<PathBuf>,
+    tracks: Vec<QueueTrack>,
     current: Option<usize>,
     shuffle: bool,
     repeat: Repeat,
-    /// Visit order. With shuffle enabled it is a permutation whose first
-    /// element is the current track, so "next" never repeats it immediately.
-    order: Vec<usize>,
-    cursor: usize,
+    exclude_disliked: bool,
+    /// Shuffle visit order; the last element is the current track.
+    history: Vec<usize>,
     seed: u64,
 }
 
@@ -31,24 +48,33 @@ impl Queue {
         }
     }
 
-    pub fn set_tracks(&mut self, tracks: Vec<PathBuf>, start: usize) {
+    pub fn set_tracks(&mut self, tracks: Vec<QueueTrack>, start: usize) {
         self.tracks = tracks;
         self.current = if self.tracks.is_empty() {
             None
         } else {
             Some(start.min(self.tracks.len() - 1))
         };
-
-        self.rebuild_order();
+        self.history = self.current.into_iter().collect();
     }
 
     pub fn set_shuffle(&mut self, shuffle: bool) {
         self.shuffle = shuffle;
-        self.rebuild_order();
+        self.history = self.current.into_iter().collect();
     }
 
     pub fn set_repeat(&mut self, repeat: Repeat) {
         self.repeat = repeat;
+    }
+
+    pub fn set_exclude_disliked(&mut self, exclude: bool) {
+        self.exclude_disliked = exclude;
+    }
+
+    pub fn set_weight(&mut self, path: &Path, weight: f64) {
+        if let Some(track) = self.tracks.iter_mut().find(|track| track.path == path) {
+            track.weight = weight;
+        }
     }
 
     pub fn repeat(&self) -> Repeat {
@@ -72,7 +98,9 @@ impl Queue {
     }
 
     pub fn current_path(&self) -> Option<&Path> {
-        self.tracks.get(self.current?).map(PathBuf::as_path)
+        self.tracks
+            .get(self.current?)
+            .map(|track| track.path.as_path())
     }
 
     pub fn next(&mut self, auto_advance: bool) -> Option<usize> {
@@ -83,23 +111,21 @@ impl Queue {
         }
 
         if self.shuffle {
-            if self.cursor + 1 < self.order.len() {
-                self.cursor += 1;
-                self.current = Some(self.order[self.cursor]);
-                return self.current;
+            if self.tracks.len() == 1 {
+                return (self.repeat == Repeat::All).then_some(current);
             }
 
-            if self.repeat != Repeat::All || self.order.is_empty() {
+            let candidates: Vec<usize> = (0..self.tracks.len())
+                .filter(|&index| self.is_candidate(index))
+                .collect();
+
+            if candidates.is_empty() {
                 return None;
             }
 
-            if self.order.len() == 1 {
-                return Some(current);
-            }
-
-            self.reshuffle_around(current);
-            self.cursor = 1;
-            self.current = Some(self.order[self.cursor]);
+            let index = self.pick_weighted(&candidates);
+            self.current = Some(index);
+            self.history.push(index);
 
             return self.current;
         }
@@ -119,13 +145,10 @@ impl Queue {
         let current = self.current?;
 
         if self.shuffle {
-            if self.cursor > 0 {
-                self.cursor -= 1;
-            } else if self.repeat == Repeat::All && !self.order.is_empty() {
-                self.cursor = self.order.len() - 1;
+            if self.history.len() > 1 {
+                self.history.pop();
+                self.current = self.history.last().copied();
             }
-
-            self.current = Some(self.order[self.cursor]);
 
             return self.current;
         }
@@ -139,39 +162,31 @@ impl Queue {
         self.current
     }
 
-    fn rebuild_order(&mut self) {
-        self.order = (0..self.tracks.len()).collect();
+    fn is_candidate(&self, index: usize) -> bool {
+        !(self.exclude_disliked && self.tracks[index].disliked)
+    }
 
-        if self.shuffle {
-            self.shuffle_order();
+    fn pick_weighted(&mut self, candidates: &[usize]) -> usize {
+        let total: f64 = candidates
+            .iter()
+            .map(|&index| self.tracks[index].weight.max(0.0))
+            .sum();
 
-            if let Some(current) = self.current
-                && let Some(position) = self.order.iter().position(|&index| index == current)
-            {
-                self.order.rotate_left(position);
+        if total <= 0.0 {
+            return candidates[(self.next_random() as usize) % candidates.len()];
+        }
+
+        let mut point = (self.next_random() as f64 / u64::MAX as f64) * total;
+
+        for &index in candidates {
+            point -= self.tracks[index].weight.max(0.0);
+
+            if point <= 0.0 {
+                return index;
             }
-
-            self.cursor = 0;
-        } else {
-            self.cursor = self.current.unwrap_or(0);
         }
-    }
 
-    /// Fresh permutation that starts with the current track.
-    fn reshuffle_around(&mut self, current: usize) {
-        self.order = (0..self.tracks.len()).collect();
-        self.shuffle_order();
-
-        if let Some(position) = self.order.iter().position(|&index| index == current) {
-            self.order.swap(0, position);
-        }
-    }
-
-    fn shuffle_order(&mut self) {
-        for index in (1..self.order.len()).rev() {
-            let other = (self.next_random() as usize) % (index + 1);
-            self.order.swap(index, other);
-        }
+        *candidates.last().expect("candidates is not empty")
     }
 
     fn next_random(&mut self) -> u64 {
@@ -199,9 +214,9 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    fn tracks(count: usize) -> Vec<PathBuf> {
+    fn tracks(count: usize) -> Vec<QueueTrack> {
         (0..count)
-            .map(|index| PathBuf::from(format!("track{index}.mp3")))
+            .map(|index| QueueTrack::new(PathBuf::from(format!("track{index}.mp3"))))
             .collect()
     }
 
@@ -255,16 +270,22 @@ mod tests {
     }
 
     #[test]
-    fn shuffle_does_not_repeat_current_first() {
+    fn shuffle_is_not_fixed_to_list_order() {
         let mut queue = Queue::new();
         queue.set_shuffle(true);
         queue.set_tracks(tracks(5), 0);
 
-        assert_ne!(queue.next(false), Some(0));
+        let mut first_picks = HashSet::new();
+
+        for _ in 0..100 {
+            first_picks.insert(queue.next(false).unwrap());
+        }
+
+        assert!(first_picks.len() > 1);
     }
 
     #[test]
-    fn shuffle_covers_every_track_once() {
+    fn shuffle_visits_every_track() {
         let mut queue = Queue::new();
         queue.set_shuffle(true);
         queue.set_tracks(tracks(5), 3);
@@ -272,8 +293,8 @@ mod tests {
         let mut seen = HashSet::new();
         seen.insert(queue.current_index().unwrap());
 
-        while let Some(index) = queue.next(false) {
-            seen.insert(index);
+        for _ in 0..100 {
+            seen.insert(queue.next(false).unwrap());
         }
 
         assert_eq!(seen.len(), 5);
@@ -291,13 +312,104 @@ mod tests {
     }
 
     #[test]
-    fn reshuffle_does_not_repeat_the_finished_track() {
+    fn shuffle_follows_weights() {
         let mut queue = Queue::new();
         queue.set_shuffle(true);
         queue.set_repeat(Repeat::All);
-        queue.set_tracks(tracks(2), 0);
 
-        assert_eq!(queue.next(false), Some(1));
-        assert_eq!(queue.next(false), Some(0));
+        let mut heavy = QueueTrack::new(PathBuf::from("heavy.mp3"));
+        heavy.weight = 3.0;
+        let light = QueueTrack::new(PathBuf::from("light.mp3"));
+        queue.set_tracks(vec![heavy, light], 0);
+
+        let mut heavy_picks = 0;
+        let draws = 4000;
+
+        for _ in 0..draws {
+            if queue.next(false) == Some(0) {
+                heavy_picks += 1;
+            }
+        }
+
+        let share = heavy_picks as f64 / draws as f64;
+        assert!((0.70..=0.80).contains(&share), "share was {share}");
+    }
+
+    #[test]
+    fn shuffle_with_zero_weights_is_uniform() {
+        let mut queue = Queue::new();
+        queue.set_shuffle(true);
+
+        let zero: Vec<QueueTrack> = (0..5)
+            .map(|index| QueueTrack {
+                path: PathBuf::from(format!("track{index}.mp3")),
+                weight: 0.0,
+                disliked: false,
+            })
+            .collect();
+        queue.set_tracks(zero, 0);
+
+        let mut seen = HashSet::new();
+
+        for _ in 0..200 {
+            seen.insert(queue.next(false).unwrap());
+        }
+
+        assert!(seen.len() > 1);
+    }
+
+    #[test]
+    fn excluded_tracks_are_never_picked() {
+        let mut queue = Queue::new();
+        queue.set_shuffle(true);
+        queue.set_exclude_disliked(true);
+
+        let mut tracks = tracks(3);
+        tracks[1].disliked = true;
+        tracks[2].disliked = true;
+        queue.set_tracks(tracks, 0);
+
+        for _ in 0..100 {
+            assert_ne!(queue.next(false), Some(1));
+            assert_ne!(queue.next(false), Some(2));
+        }
+    }
+
+    #[test]
+    fn all_excluded_stops_without_looping() {
+        let mut queue = Queue::new();
+        queue.set_shuffle(true);
+        queue.set_repeat(Repeat::All);
+        queue.set_exclude_disliked(true);
+
+        let mut tracks = tracks(3);
+        for track in &mut tracks {
+            track.disliked = true;
+        }
+        queue.set_tracks(tracks, 0);
+
+        assert_eq!(queue.next(false), None);
+        assert_eq!(queue.next(true), None);
+    }
+
+    #[test]
+    fn weight_update_is_used_by_next_pick() {
+        let mut queue = Queue::new();
+        queue.set_shuffle(true);
+
+        let mut tracks = tracks(2);
+        tracks[1].weight = 0.0;
+        queue.set_tracks(tracks, 0);
+        queue.set_weight(Path::new("track1.mp3"), 1000.0);
+
+        let mut heavy = 0;
+
+        for _ in 0..200 {
+            if queue.next(false) == Some(1) {
+                heavy += 1;
+            }
+        }
+
+        assert!(heavy > 190);
     }
 }

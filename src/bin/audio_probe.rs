@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use opsm::audio::device;
 use opsm::audio::engine::{Command, Engine, Event, PlaybackState};
-use opsm::audio::queue::Repeat;
+use opsm::audio::queue::{QueueTrack, Repeat};
 use opsm::audio::source::{self, SUPPORTED_EXTENSIONS};
 
 fn main() {
@@ -72,7 +72,7 @@ fn main() {
 
     let engine = Engine::spawn();
     engine.send(Command::SetQueue {
-        tracks: tracks.clone(),
+        tracks: tracks.iter().cloned().map(QueueTrack::new).collect(),
         start: 0,
     });
 
@@ -137,6 +137,11 @@ fn print_event(event: &Event) {
             "track: {} ({:?})",
             file_name(path),
             duration.map(|duration| format!("{:.2} s", duration.as_secs_f64()))
+        ),
+        Event::Played { path, completed } => println!(
+            "played: {} ({})",
+            file_name(path),
+            if *completed { "finished" } else { "skipped" }
         ),
         Event::State(PlaybackState {
             playing,

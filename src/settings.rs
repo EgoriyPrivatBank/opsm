@@ -13,6 +13,8 @@ pub struct Settings {
     pub language: String,
     pub hotkeys: bool,
     pub volume: f32,
+    /// `less` plays disliked tracks rarely, `exclude` keeps them out of shuffle.
+    pub dislike_mode: String,
 }
 
 impl Default for Settings {
@@ -22,6 +24,7 @@ impl Default for Settings {
             language: String::from("ru"),
             hotkeys: true,
             volume: 0.7,
+            dislike_mode: String::from("less"),
         }
     }
 }
