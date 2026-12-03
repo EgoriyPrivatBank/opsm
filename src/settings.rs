@@ -52,6 +52,8 @@ pub struct Settings {
     pub notifications: bool,
     /// File stem of the selected theme.
     pub theme: String,
+    /// Graphics backend chosen before iced starts: `wgpu` or `tiny-skia`.
+    pub renderer: String,
     /// Remembered window size in logical pixels.
     pub window_width: f32,
     pub window_height: f32,
@@ -90,6 +92,7 @@ impl Default for Settings {
             game_black_list: Vec::new(),
             notifications: false,
             theme: String::from("violet-night"),
+            renderer: String::from("wgpu"),
             window_width: DEFAULT_WINDOW_WIDTH,
             window_height: DEFAULT_WINDOW_HEIGHT,
             window_x: None,
@@ -178,6 +181,11 @@ pub fn load() -> Settings {
     match toml::from_str::<Settings>(&raw) {
         Ok(mut settings) => {
             settings.crossfade_secs = settings.crossfade_secs.min(MAX_CROSSFADE_SECS);
+
+            if settings.renderer != "wgpu" && settings.renderer != "tiny-skia" {
+                settings.renderer = String::from("wgpu");
+            }
+
             settings
         }
         Err(error) => {
@@ -434,5 +442,10 @@ mod tests {
             (Some(-40.0), Some(12.0))
         );
         assert!(parsed.window_maximized);
+    }
+
+    #[test]
+    fn renderer_defaults_to_gpu() {
+        assert_eq!(Settings::default().renderer, "wgpu");
     }
 }

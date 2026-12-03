@@ -102,10 +102,12 @@ pub enum Key {
     Off,
     Seconds,
     OutputDevice,
+    Renderer,
+    RendererRestart,
 }
 impl Key {
     /// Every key, for completeness tests. A new key must be added here too.
-    pub const ALL: [Key; 77] = [
+    pub const ALL: [Key; 79] = [
         Key::Library,
         Key::Playlists,
         Key::Favorites,
@@ -183,6 +185,8 @@ impl Key {
         Key::Off,
         Key::Seconds,
         Key::OutputDevice,
+        Key::Renderer,
+        Key::RendererRestart,
     ];
 }
 
@@ -272,6 +276,8 @@ fn ru(key: Key) -> &'static str {
         Key::Off => "выкл",
         Key::Seconds => "с",
         Key::OutputDevice => "Устройство вывода",
+        Key::Renderer => "Рендер",
+        Key::RendererRestart => "Перезапустите приложение, чтобы применить рендер.",
     }
 }
 
@@ -354,6 +360,8 @@ fn en(key: Key) -> &'static str {
         Key::Off => "off",
         Key::Seconds => "s",
         Key::OutputDevice => "Output device",
+        Key::Renderer => "Renderer",
+        Key::RendererRestart => "Restart the app to apply the renderer.",
     }
 }
 

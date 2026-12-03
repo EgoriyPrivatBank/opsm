@@ -189,6 +189,7 @@ pub enum Message {
     SortBy(SortKey),
     DevicesLoaded(Result<Vec<OutputDevice>, String>),
     DeviceSelected(String),
+    RendererChanged(String),
     Refresh,
     RowPressed(usize),
     FavoritePressed(usize),
@@ -681,6 +682,11 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::DeviceSelected(name) => {
             app.device = Some(name.clone());
             app.send(Command::SwitchDevice(name));
+            Task::none()
+        }
+        Message::RendererChanged(renderer) => {
+            app.settings.renderer = renderer;
+            app.save_settings();
             Task::none()
         }
         Message::Refresh => {
@@ -3563,6 +3569,31 @@ fn settings_view(app: &App) -> Element<'_, Message> {
     .padding([8, 16])
     .style(theme::ghost_button(&app.palette));
 
+    let renderer = column![
+        text(format!(
+            "{}: {}",
+            app.t(Key::Renderer),
+            app.settings.renderer
+        ))
+        .size(13),
+        row![
+            pick_list(
+                vec![String::from("wgpu"), String::from("tiny-skia")],
+                Some(app.settings.renderer.clone()),
+                Message::RendererChanged,
+            )
+            .padding(6)
+            .text_size(13)
+            .width(Length::Fixed(220.0)),
+            text(app.t(Key::RendererRestart))
+                .size(12)
+                .color(app.palette.muted),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
+    ]
+    .spacing(6);
+
     let main = container(scrollable(
         column![
             text(app.t(Key::Settings)).size(32),
@@ -3588,6 +3619,7 @@ fn settings_view(app: &App) -> Element<'_, Message> {
             ]
             .spacing(8)
             .align_y(Alignment::Center),
+            renderer,
             heading(Key::Sound),
             device,
             crossfade,
@@ -4207,6 +4239,18 @@ mod tests {
         simulator
             .find(String::from("Устройство вывода: HDMI"))
             .expect("the chosen device must be visible in the settings list");
+    }
+
+    #[test]
+    fn renderer_changed_keeps_choice() {
+        let mut app = App::for_tests();
+
+        let _ = update(
+            &mut app,
+            Message::RendererChanged(String::from("tiny-skia")),
+        );
+
+        assert_eq!(app.settings.renderer, "tiny-skia");
     }
 
     fn library_track(title: &str) -> Track {

@@ -11,13 +11,10 @@ fn main() -> iced::Result {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     opsm::diagnostics::install_panic_hook();
 
-    // tiny-skia is the intended default, but iced 0.14 on Windows does not
-    // present frames after the first one with softbuffer, so the UI freezes.
-    // wgpu repaints correctly; switch back when iced fixes softbuffer.
-    if env::var_os("ICED_BACKEND").is_none() {
-        // SAFETY: no other thread has been spawned yet.
-        unsafe { env::set_var("ICED_BACKEND", "wgpu") };
-    }
+    // The backend must be chosen before iced starts. `wgpu` is the default:
+    // iced 0.14 on Windows does not present frames after the first one with
+    // softbuffer, so the CPU renderer is an explicit opt-in that may freeze.
+    apply_renderer();
 
     let files = file_args();
 
@@ -47,6 +44,23 @@ fn run_primary(updates: Receiver<Vec<String>>, files: Vec<PathBuf>) -> iced::Res
         .collect();
 
     opsm::app::run(updates, startup)
+}
+
+/// Sets `ICED_BACKEND` from the saved settings unless the environment already
+/// chose a backend. Only the two values iced understands are passed through.
+fn apply_renderer() {
+    if env::var_os("ICED_BACKEND").is_some() {
+        return;
+    }
+
+    let renderer = opsm::settings::load().renderer;
+    let backend = match renderer.as_str() {
+        "tiny-skia" => "tiny-skia",
+        _ => "wgpu",
+    };
+
+    // SAFETY: no other thread has been spawned yet.
+    unsafe { env::set_var("ICED_BACKEND", backend) };
 }
 
 /// Audio files passed by the shell or the file manager, made absolute.
