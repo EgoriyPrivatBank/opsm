@@ -4,6 +4,7 @@
 
 pub mod app;
 pub mod audio;
+pub mod diagnostics;
 pub mod i18n;
 pub mod library;
 pub mod lyrics;

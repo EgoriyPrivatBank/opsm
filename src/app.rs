@@ -18,6 +18,7 @@ use crate::audio::engine::{Command, Engine, Event as AudioEvent, PlaybackState};
 use crate::audio::equalizer::{EqSettings, PRESETS};
 use crate::audio::queue::{QueueTrack, Repeat};
 use crate::audio::visualizer::BANDS as SPECTRUM_BANDS;
+use crate::diagnostics::Journal;
 use crate::i18n::{self, Key, Lang};
 use crate::library::{
     GroupSummary, Library, LibraryEvent, PlayEvent, PlaylistSummary, SortKey, Track, TrackFilter,
@@ -75,6 +76,8 @@ pub struct App {
     palette: Palette,
     theme: Theme,
     window: Option<window::Id>,
+    window_size: iced::Size,
+    journal: Journal,
     tracks: Vec<Track>,
     albums: Vec<GroupSummary>,
     artists: Vec<GroupSummary>,
@@ -231,6 +234,7 @@ pub enum Message {
     SnapshotPosition(Option<iced::Point>),
     SnapshotMaximized(bool),
     SnapshotMinimized(Option<bool>),
+    WindowResized(iced::Size),
     CloseRequested(window::Id),
 }
 
@@ -289,6 +293,11 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
     let white_list_text = settings.game_white_list.join(", ");
     let black_list_text = settings.game_black_list.join(", ");
     let tray = tray::spawn();
+    let restored = settings.window_restore(screen::position_on_screen);
+    let journal = Journal::new(
+        crate::diagnostics::logging_enabled(),
+        paths::data_dir().join("actions.log"),
+    );
     let mut app = App {
         library,
         engine: Some(engine),
@@ -297,6 +306,8 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
         palette,
         theme,
         window: None,
+        window_size: iced::Size::new(restored.width, restored.height),
+        journal,
         tracks: Vec::new(),
         albums: Vec::new(),
         artists: Vec::new(),
@@ -411,7 +422,25 @@ fn focus_existing_window(id: window::Id) -> Task<Message> {
     Task::batch([window::minimize(id, false), window::gain_focus(id)])
 }
 
+fn action_of(message: &Message) -> Option<String> {
+    match message {
+        Message::Pump | Message::Spectrum | Message::Focus(false) => None,
+        _ => Some(format!("{message:?}")),
+    }
+}
+
+fn log_action(app: &mut App, message: &Message) {
+    let Some(detail) = action_of(message) else {
+        return;
+    };
+    let action = detail.split(['(', '{', ' ']).next().unwrap_or("Message");
+    app.journal
+        .record_message(action, &detail, app.window_size, &app.settings.theme);
+}
+
 fn update(app: &mut App, message: Message) -> Task<Message> {
+    log_action(app, &message);
+
     match message {
         Message::Opened(id) => {
             log::info!("window: opened {id:?}");
@@ -459,6 +488,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 close.minimized = Some(minimized);
             }
             app.finish_close_when_ready()
+        }
+        Message::WindowResized(size) => {
+            app.window_size = size;
+            Task::none()
         }
         Message::CloseRequested(id) => {
             if app.window == Some(id) {
@@ -1686,6 +1719,9 @@ fn subscription(app: &App) -> Subscription<Message> {
         |event, _status, _window| match event {
             iced::Event::Window(iced::window::Event::FileDropped(path)) => {
                 Some(Message::FileDropped(path))
+            }
+            iced::Event::Window(iced::window::Event::Resized(size)) => {
+                Some(Message::WindowResized(size))
             }
             _ => None,
         },
@@ -3305,6 +3341,16 @@ mod tests {
         // `Message::Opened`, a second tray click during creation would open a
         // duplicate window.
         assert!(window.is_some());
+    }
+
+    #[test]
+    fn action_log_skips_ticks_and_names_messages() {
+        assert!(action_of(&Message::Pump).is_none());
+        assert!(action_of(&Message::Spectrum).is_none());
+        assert!(action_of(&Message::Focus(false)).is_none());
+
+        let detail = action_of(&Message::PlayPause).expect("action");
+        assert!(detail.starts_with("PlayPause"), "{detail}");
     }
 
     #[test]

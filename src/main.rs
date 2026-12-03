@@ -9,6 +9,7 @@ use opsm::system::single_instance::{self, Role};
 
 fn main() -> iced::Result {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    opsm::diagnostics::install_panic_hook();
 
     // tiny-skia is the intended default, but iced 0.14 on Windows does not
     // present frames after the first one with softbuffer, so the UI freezes.
@@ -54,23 +55,37 @@ fn file_args() -> Vec<PathBuf> {
 
     env::args_os()
         .skip(1)
-        .filter_map(|argument| {
-            let path = PathBuf::from(argument);
-            let path = if path.is_absolute() {
-                path
-            } else {
-                current.as_ref()?.join(path)
-            };
-
-            let supported = path
-                .extension()
-                .and_then(|extension| extension.to_str())
-                .map(|extension| {
-                    SUPPORTED_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
-                })
-                .unwrap_or(false);
-
-            (supported && path.is_file()).then_some(path)
-        })
+        .filter_map(|argument| file_argument(&argument, current.as_deref()))
         .collect()
+}
+
+fn file_argument(argument: &std::ffi::OsStr, current: Option<&std::path::Path>) -> Option<PathBuf> {
+    if argument == "--log" {
+        return None;
+    }
+
+    let path = PathBuf::from(argument);
+    let path = if path.is_absolute() {
+        path
+    } else {
+        current?.join(path)
+    };
+
+    let supported = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(|extension| SUPPORTED_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()))
+        .unwrap_or(false);
+
+    (supported && path.is_file()).then_some(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn log_flag_is_not_a_file_argument() {
+        assert!(file_argument(std::ffi::OsStr::new("--log"), None).is_none());
+    }
 }
