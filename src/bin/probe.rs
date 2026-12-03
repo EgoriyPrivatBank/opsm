@@ -164,7 +164,7 @@ mod probe {
         player: Option<rodio::Player>,
         started: Instant,
         position_at_close: Option<Duration>,
-        tray: Tray,
+        tray: Option<Tray>,
         exit_mode: String,
     }
 
@@ -231,8 +231,10 @@ mod probe {
                 Task::none()
             }
             Message::Tick => {
-                while let Ok(command) = probe.tray.commands.try_recv() {
-                    log::info!("probe: tray command {command:?}");
+                if let Some(tray) = &probe.tray {
+                    while let Ok(command) = tray.commands.try_recv() {
+                        log::info!("probe: tray command {command:?}");
+                    }
                 }
 
                 let elapsed = probe.started.elapsed();

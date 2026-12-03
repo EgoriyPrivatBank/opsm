@@ -23,6 +23,8 @@ use crate::library::{
 use crate::lyrics::{self, LyricsDoc};
 use crate::paths;
 use crate::settings::{self, Settings};
+use crate::system::tray;
+use crate::system::{TrayCommand, tray_menu_title};
 use crate::theme::{self, Palette};
 
 pub fn run() -> iced::Result {
@@ -95,6 +97,8 @@ pub struct App {
     eq_open: bool,
     search_focused: bool,
     pending_seek: Option<f32>,
+    tray: Option<tray::Tray>,
+    tray_mode: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -145,6 +149,7 @@ pub enum Message {
     ToggleLang,
     ToggleHotkeys,
     CrossfadeChanged(f32),
+    ToggleTray,
     ToggleEq,
     ToggleMute,
     DismissError,
@@ -185,6 +190,7 @@ fn boot() -> (App, Task<Message>) {
     )));
 
     let onboarding = settings.folders.is_empty();
+    let tray = tray::spawn();
     let mut app = App {
         library,
         engine: Some(engine),
@@ -225,38 +231,93 @@ fn boot() -> (App, Task<Message>) {
         eq_open: true,
         search_focused: false,
         pending_seek: None,
+        tray,
+        tray_mode: false,
     };
 
     if let Some(library) = &app.library {
         library.playlists();
     }
 
+    app.update_tray_title();
+
     if !app.onboarding {
         app.start_scan();
         app.query_tracks();
     }
 
-    let (id, open) = window::open(window::Settings {
-        size: iced::Size::new(1180.0, 740.0),
-        min_size: Some(iced::Size::new(900.0, 560.0)),
-        decorations: false,
-        ..window::Settings::default()
-    });
+    let (id, open) = window::open(window_settings());
 
     app.window = Some(id);
 
     (app, open.map(Message::Opened))
 }
 
+fn window_settings() -> window::Settings {
+    window::Settings {
+        size: iced::Size::new(1180.0, 740.0),
+        min_size: Some(iced::Size::new(900.0, 560.0)),
+        decorations: false,
+        ..window::Settings::default()
+    }
+}
+
+fn open_window() -> Task<Message> {
+    let (_, open) = window::open(window_settings());
+    open.map(Message::Opened)
+}
+
 fn update(app: &mut App, message: Message) -> Task<Message> {
     match message {
         Message::Opened(id) => {
+            log::info!("window: opened {id:?}");
             app.window = Some(id);
+            app.tray_mode = false;
             Task::none()
         }
-        Message::Closed(_id) => app.exit(),
+        Message::Closed(id) => {
+            if app.window == Some(id) {
+                app.window = None;
+            }
+
+            if app.tray_mode {
+                // Collapsed to the tray: the window is gone on purpose.
+                Task::none()
+            } else {
+                app.exit()
+            }
+        }
         Message::Pump => {
             app.drain_events();
+
+            let mut commands = Vec::new();
+
+            if let Some(tray) = &app.tray {
+                while let Ok(command) = tray.commands.try_recv() {
+                    commands.push(command);
+                }
+            }
+
+            for command in commands {
+                match command {
+                    TrayCommand::PlayPause => app.send(Command::Toggle),
+                    TrayCommand::Next => app.send(Command::Next),
+                    TrayCommand::Previous => app.send(Command::Previous),
+                    TrayCommand::Show => {
+                        log::info!("tray: show window");
+                        return match app.window {
+                            Some(id) => window::gain_focus(id),
+                            None => open_window(),
+                        };
+                    }
+                    TrayCommand::Quit => return app.exit(),
+                }
+            }
+
+            if app.window.is_none() {
+                // No interface while in the tray; events are drained above.
+                return Task::none();
+            }
 
             let mut tasks = vec![iced::widget::operation::is_focused("search").map(Message::Focus)];
 
@@ -631,6 +692,11 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             )));
             Task::none()
         }
+        Message::ToggleTray => {
+            app.settings.tray_on_minimize = !app.settings.tray_on_minimize;
+            settings::save(&app.settings);
+            Task::none()
+        }
         Message::ToggleEq => {
             app.eq_open = !app.eq_open;
             Task::none()
@@ -650,10 +716,21 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             Some(id) => window::drag_resize(id, direction),
             None => Task::none(),
         },
-        Message::Minimize => match app.window {
-            Some(id) => window::minimize(id, true),
-            None => Task::none(),
-        },
+        Message::Minimize => {
+            if app.settings.tray_on_minimize
+                && app.tray.is_some()
+                && let Some(id) = app.window
+            {
+                app.window = None;
+                app.tray_mode = true;
+                return window::close(id);
+            }
+
+            match app.window {
+                Some(id) => window::minimize(id, true),
+                None => Task::none(),
+            }
+        }
         Message::Maximize => match app.window {
             Some(id) => window::toggle_maximize(id),
             None => Task::none(),
@@ -688,6 +765,19 @@ impl App {
         if let Some(engine) = &self.engine {
             engine.send(command);
         }
+    }
+
+    fn update_tray_title(&self) {
+        let Some(tray) = &self.tray else {
+            return;
+        };
+
+        let title = self
+            .current
+            .as_ref()
+            .map(|track| tray_menu_title(&track.title, &track.artist))
+            .unwrap_or_else(|| String::from("—"));
+        tray.set_title(title);
     }
 
     fn query_tracks(&self) {
@@ -882,6 +972,7 @@ impl App {
                         let path = path.to_string_lossy().into_owned();
                         let found = self.find_track(&path).cloned();
                         self.current = found;
+                        self.update_tray_title();
                     }
                     AudioEvent::Played { path, completed } => {
                         if let Some(library) = &self.library {
@@ -1056,6 +1147,7 @@ impl App {
         settings::save(&self.settings);
         self.library = None;
         self.engine = None;
+        self.tray = None;
 
         // iced 0.14 does not wake a daemon whose last window is gone.
         let (_, open) = window::open(window::Settings {
@@ -1077,7 +1169,7 @@ fn subscription(app: &App) -> Subscription<Message> {
         subscriptions.push(iced::keyboard::listen().map(Message::Key));
     }
 
-    if app.screen == Screen::NowPlaying {
+    if app.screen == Screen::NowPlaying && app.window.is_some() {
         subscriptions.push(iced::time::every(Duration::from_millis(33)).map(|_| Message::Spectrum));
     }
 
@@ -2263,6 +2355,19 @@ fn settings_view(app: &App) -> Element<'_, Message> {
     ]
     .spacing(4);
 
+    let tray = button(text(format!(
+        "{}: {}",
+        app.t(Key::MinimizeToTray),
+        if app.settings.tray_on_minimize {
+            "on"
+        } else {
+            "off"
+        }
+    )))
+    .on_press(Message::ToggleTray)
+    .padding([8, 16])
+    .style(theme::ghost_button(&app.palette));
+
     let dislike = button(text(format!(
         "{}: {}",
         app.t(Key::DislikeMode),
@@ -2297,6 +2402,7 @@ fn settings_view(app: &App) -> Element<'_, Message> {
             language,
             hotkeys,
             crossfade,
+            tray,
             dislike,
             folders,
             add,

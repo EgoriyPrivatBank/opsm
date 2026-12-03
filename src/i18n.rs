@@ -90,6 +90,7 @@ pub enum Key {
     EqPresetName,
     EqBypass,
     Crossfade,
+    MinimizeToTray,
 }
 
 pub fn text(lang: Lang, key: Key) -> &'static str {
@@ -166,6 +167,7 @@ fn ru(key: Key) -> &'static str {
         Key::EqPresetName => "Название пресета",
         Key::EqBypass => "Вкл/выкл",
         Key::Crossfade => "Кроссфейд",
+        Key::MinimizeToTray => "Сворачивать в трей",
     }
 }
 
@@ -236,5 +238,6 @@ fn en(key: Key) -> &'static str {
         Key::EqPresetName => "Preset name",
         Key::EqBypass => "On/off",
         Key::Crossfade => "Crossfade",
+        Key::MinimizeToTray => "Minimize to tray",
     }
 }

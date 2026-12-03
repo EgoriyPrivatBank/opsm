@@ -24,6 +24,8 @@ pub struct Settings {
     pub eq_presets: BTreeMap<String, Vec<f32>>,
     /// Crossfade length in seconds; zero disables it.
     pub crossfade_secs: u32,
+    /// Minimizing the window sends the player to the tray by default.
+    pub tray_on_minimize: bool,
 }
 
 impl Default for Settings {
@@ -38,6 +40,7 @@ impl Default for Settings {
             eq_gains: vec![0.0; 10],
             eq_presets: BTreeMap::new(),
             crossfade_secs: MAX_CROSSFADE_SECS,
+            tray_on_minimize: true,
         }
     }
 }

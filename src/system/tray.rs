@@ -1,26 +1,39 @@
 //! Windows tray icon living on its own thread with its own message loop,
 //! so the iced/winit loop is never blocked by the tray.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 
 use crossbeam_channel::Receiver;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TrayCommand {
-    PlayPause,
-    Next,
-    Previous,
-    Quit,
-}
+use crate::system::TrayCommand;
 
 /// Handle to the running tray. Dropping it removes the icon.
 pub struct Tray {
     pub commands: Receiver<TrayCommand>,
+    title: Arc<Mutex<String>>,
     thread_id: u32,
 }
 
 impl Tray {
+    /// Updates the track item and the icon tooltip. `MenuItem::set_text` must
+    /// run on the tray thread, so the text travels over a message.
+    pub fn set_title(&self, title: String) {
+        if let Ok(mut current) = self.title.lock() {
+            *current = title;
+        }
+
+        // SAFETY: posting to the tray thread, which created a message queue.
+        unsafe {
+            windows_sys::Win32::UI::WindowsAndMessaging::PostThreadMessageW(
+                self.thread_id,
+                WM_TRAY_UPDATE,
+                0,
+                0,
+            );
+        }
+    }
+
     pub fn close(&self) {
         // SAFETY: posting a message to a thread that created a message queue.
         unsafe {
@@ -40,22 +53,27 @@ impl Drop for Tray {
     }
 }
 
+const WM_TRAY_UPDATE: u32 = 0x8000 + 1;
+
 /// Starts the tray thread and returns its handle.
-pub fn spawn() -> Tray {
+pub fn spawn() -> Option<Tray> {
     let (commands, receiver) = crossbeam_channel::unbounded();
+    let title = Arc::new(Mutex::new(String::from("—")));
     let (id_sender, id_receiver) = std::sync::mpsc::channel();
+    let thread_title = title.clone();
 
     thread::Builder::new()
         .name(String::from("opsm-tray"))
-        .spawn(move || run(commands, id_sender))
-        .expect("failed to spawn tray thread");
+        .spawn(move || run(commands, id_sender, thread_title))
+        .ok()?;
 
-    let thread_id = id_receiver.recv().expect("tray thread did not start");
+    let thread_id = id_receiver.recv().ok()?;
 
-    Tray {
+    Some(Tray {
         commands: receiver,
+        title,
         thread_id,
-    }
+    })
 }
 
 fn icon_rgba() -> Vec<u8> {
@@ -81,28 +99,39 @@ fn icon_rgba() -> Vec<u8> {
     pixels
 }
 
-fn run(sender: crossbeam_channel::Sender<TrayCommand>, id_sender: std::sync::mpsc::Sender<u32>) {
+fn run(
+    sender: crossbeam_channel::Sender<TrayCommand>,
+    id_sender: std::sync::mpsc::Sender<u32>,
+    title: Arc<Mutex<String>>,
+) {
     use tray_icon::menu::{Menu, MenuEvent, MenuItem};
     use tray_icon::{Icon, TrayIconBuilder};
 
-    // The message loop must run on the thread that creates the icon.
+    // The message queue must exist before the app can post an update.
+    unsafe {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MSG, PM_NOREMOVE, PeekMessageW};
+        let mut message: MSG = std::mem::zeroed();
+        PeekMessageW(&mut message, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
+    }
+
     let thread_id = unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() };
     let _ = id_sender.send(thread_id);
 
     let menu = Menu::new();
-    let play_pause = MenuItem::new("Play / Pause", true, None);
-    let next = MenuItem::new("Next", true, None);
-    let previous = MenuItem::new("Previous", true, None);
-    let quit = MenuItem::new("Quit", true, None);
+    let play_pause = MenuItem::new("Играть / Пауза", true, None);
+    let next = MenuItem::new("Следующий", true, None);
+    let previous = MenuItem::new("Предыдущий", true, None);
+    let title_item = MenuItem::new("—", false, None);
+    let quit = MenuItem::new("Выход", true, None);
 
     let ids = [
         play_pause.id().clone(),
         next.id().clone(),
         previous.id().clone(),
+        title_item.id().clone(),
         quit.id().clone(),
     ];
-
-    if let Err(error) = menu.append_items(&[&play_pause, &next, &previous, &quit]) {
+    if let Err(error) = menu.append_items(&[&play_pause, &next, &previous, &title_item, &quit]) {
         log::error!("tray: menu append failed: {error}");
         return;
     }
@@ -115,13 +144,14 @@ fn run(sender: crossbeam_channel::Sender<TrayCommand>, id_sender: std::sync::mps
             Some(TrayCommand::Next)
         } else if event.id == ids[2] {
             Some(TrayCommand::Previous)
-        } else if event.id == ids[3] {
+        } else if event.id == ids[4] {
             Some(TrayCommand::Quit)
         } else {
             None
         };
 
         if let Some(command) = command {
+            log::info!("tray: menu {command:?}");
             let _ = menu_sender.send(command);
 
             if command == TrayCommand::Quit {
@@ -138,6 +168,20 @@ fn run(sender: crossbeam_channel::Sender<TrayCommand>, id_sender: std::sync::mps
         }
     })));
 
+    let click_sender = sender.clone();
+    tray_icon::TrayIconEvent::set_event_handler(Some(move |event| {
+        use tray_icon::{MouseButton, MouseButtonState, TrayIconEvent};
+
+        if let TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            ..
+        } = event
+        {
+            let _ = click_sender.send(TrayCommand::Show);
+        }
+    }));
+
     let icon = match Icon::from_rgba(icon_rgba(), 32, 32) {
         Ok(icon) => icon,
         Err(error) => {
@@ -150,6 +194,7 @@ fn run(sender: crossbeam_channel::Sender<TrayCommand>, id_sender: std::sync::mps
         .with_icon(icon)
         .with_menu(Box::new(menu))
         .with_tooltip("OPSM")
+        .with_menu_on_left_click(false)
         .build()
     {
         Ok(tray) => tray,
@@ -161,14 +206,18 @@ fn run(sender: crossbeam_channel::Sender<TrayCommand>, id_sender: std::sync::mps
 
     log::info!("tray: icon is shown, menu is ready");
 
-    pump_messages();
+    pump_messages(&title, &title_item, &tray);
 
     drop(tray);
     log::info!("tray: removed");
 }
 
-#[cfg(windows)]
-fn pump_messages() {
+/// Runs the tray message loop and applies title updates on this thread.
+fn pump_messages(
+    title: &Arc<Mutex<String>>,
+    title_item: &tray_icon::menu::MenuItem,
+    tray: &tray_icon::TrayIcon,
+) {
     use std::mem::zeroed;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         DispatchMessageW, GetMessageW, MSG, TranslateMessage,
@@ -184,8 +233,35 @@ fn pump_messages() {
                 break;
             }
 
+            if message.message == WM_TRAY_UPDATE {
+                if let Ok(current) = title.lock() {
+                    log::info!("tray: title {current}");
+                    title_item.set_text(current.as_str());
+                    let tooltip = if current.as_str() == "—" {
+                        String::from("OPSM")
+                    } else {
+                        format!("OPSM — {current}")
+                    };
+                    let _ = tray.set_tooltip(Some(tooltip));
+                }
+
+                continue;
+            }
+
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tray_spawn_returns_a_handle() {
+        // The real icon needs a desktop session; a missing one is reported as
+        // `None`, and the player must keep working.
+        drop(spawn());
     }
 }
