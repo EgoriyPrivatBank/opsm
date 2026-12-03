@@ -204,9 +204,15 @@ impl Queue {
                 return (self.repeat == Repeat::All).then_some(current);
             }
 
-            let candidates: Vec<usize> = (0..self.tracks.len())
+            let mut candidates: Vec<usize> = (0..self.tracks.len())
                 .filter(|&index| self.is_candidate(index))
                 .collect();
+
+            if candidates.len() > 2 {
+                // Do not play the same track twice in a row. With only two
+                // candidates this would erase weights from the draw.
+                candidates.retain(|&index| index != current);
+            }
 
             if candidates.is_empty() {
                 return None;
@@ -467,6 +473,28 @@ mod tests {
 
         assert_eq!(queue.next(false), Some(0));
         assert_eq!(queue.next(true), Some(0));
+    }
+
+    #[test]
+    fn shuffle_no_repeat() {
+        let mut queue = Queue::new();
+        queue.set_shuffle(true);
+        queue.set_repeat(Repeat::All);
+
+        let mut tracks = tracks(3);
+        tracks[0].weight = 1000.0;
+        queue.set_tracks(tracks, 0);
+
+        let mut previous = queue.current_index().unwrap();
+
+        for _ in 0..500 {
+            let index = queue.next(false).expect("shuffle picks a track");
+            assert_ne!(
+                index, previous,
+                "the track that just played must not be picked again"
+            );
+            previous = index;
+        }
     }
 
     #[test]
