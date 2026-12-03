@@ -1,14 +1,19 @@
 //! SQLite storage for tracks and folders.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crossbeam_channel::{Receiver, Sender};
 use rusqlite::{Connection, params};
 
 use crate::library::{
-    DbCommand, DuplicateGroup, GroupSummary, LibraryEvent, SortKey, Track, TrackFilter, TrackInput,
+    DbCommand, DuplicateGroup, GroupSummary, LibraryEvent, PlayEvent, PlaylistSummary, SortKey,
+    Track, TrackFilter, TrackInput,
 };
+use crate::smart::weights;
+
+const TRACK_COLUMNS: &str = "id, path, title, artist, album, genre, year, duration_ms, added_at,
+     cover_kind, cover_ref, weight, weight_changed_at, favorite, disliked, lyrics_path";
 
 pub struct Db {
     connection: Connection,
@@ -34,7 +39,7 @@ impl Db {
 
     fn prepare(connection: Connection) -> Result<Self, String> {
         connection
-            .execute_batch("PRAGMA journal_mode = WAL;")
+            .execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")
             .map_err(|error| error.to_string())?;
 
         let db = Self {
@@ -44,6 +49,7 @@ impl Db {
             scanning: false,
         };
         db.create_schema()?;
+        db.migrate()?;
 
         Ok(db)
     }
@@ -65,7 +71,12 @@ impl Db {
                     size INTEGER NOT NULL,
                     search_key TEXT NOT NULL,
                     cover_kind TEXT NOT NULL,
-                    cover_ref TEXT
+                    cover_ref TEXT,
+                    weight REAL NOT NULL DEFAULT 1.0,
+                    weight_changed_at INTEGER NOT NULL DEFAULT 0,
+                    favorite INTEGER NOT NULL DEFAULT 0,
+                    disliked INTEGER NOT NULL DEFAULT 0,
+                    lyrics_path TEXT
                  );
                  CREATE INDEX IF NOT EXISTS tracks_artist ON tracks(artist);
                  CREATE INDEX IF NOT EXISTS tracks_album ON tracks(album);
@@ -74,9 +85,56 @@ impl Db {
                     path TEXT NOT NULL UNIQUE,
                     added_at INTEGER NOT NULL
                  );
+                 CREATE TABLE IF NOT EXISTS playlists (
+                    id INTEGER PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                 );
+                 CREATE TABLE IF NOT EXISTS playlist_items (
+                    playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+                    path TEXT NOT NULL,
+                    position INTEGER NOT NULL,
+                    PRIMARY KEY (playlist_id, path)
+                 );
                  CREATE TEMP TABLE IF NOT EXISTS scan_seen (path TEXT PRIMARY KEY);",
             )
             .map_err(|error| error.to_string())
+    }
+
+    /// Adds stage 5 columns to a database created by an older version.
+    fn migrate(&self) -> Result<(), String> {
+        let mut statement = self
+            .connection
+            .prepare("PRAGMA table_info(tracks)")
+            .map_err(|error| error.to_string())?;
+        let existing: HashSet<String> = statement
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(|error| error.to_string())?
+            .collect::<Result<_, _>>()
+            .map_err(|error| error.to_string())?;
+
+        let columns = [
+            ("weight", "REAL NOT NULL DEFAULT 1.0"),
+            ("weight_changed_at", "INTEGER NOT NULL DEFAULT 0"),
+            ("favorite", "INTEGER NOT NULL DEFAULT 0"),
+            ("disliked", "INTEGER NOT NULL DEFAULT 0"),
+            ("lyrics_path", "TEXT"),
+        ];
+
+        let transaction = self
+            .connection
+            .unchecked_transaction()
+            .map_err(|error| error.to_string())?;
+
+        for (name, kind) in columns {
+            if !existing.contains(name) {
+                transaction
+                    .execute(&format!("ALTER TABLE tracks ADD COLUMN {name} {kind}"), [])
+                    .map_err(|error| error.to_string())?;
+            }
+        }
+
+        transaction.commit().map_err(|error| error.to_string())
     }
 
     pub fn begin_scan(&mut self, roots: &[PathBuf], total: usize) -> Result<(), String> {
@@ -225,8 +283,7 @@ impl Db {
         let direction = if filter.descending { "DESC" } else { "ASC" };
 
         let sql = format!(
-            "SELECT id, path, title, artist, album, genre, year, duration_ms, added_at,
-                    cover_kind, cover_ref
+            "SELECT {TRACK_COLUMNS}
              FROM tracks
              WHERE search_key LIKE ?1 ESCAPE '\\'
              ORDER BY {order} {direction}, title COLLATE NOCASE"
@@ -239,9 +296,133 @@ impl Db {
 
         let pattern = format!("%{}%", escape_like(&filter.search.to_lowercase()));
         let rows = statement
-            .query_map(params![pattern], |row| {
-                Ok(Track {
+            .query_map(params![pattern], track_from_row)
+            .map_err(|error| error.to_string())?;
+
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string())
+    }
+
+    fn track_by_path(&self, path: &str) -> Result<Track, String> {
+        self.connection
+            .query_row(
+                &format!("SELECT {TRACK_COLUMNS} FROM tracks WHERE path = ?1"),
+                params![path],
+                track_from_row,
+            )
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn playlists(&self) -> Result<Vec<PlaylistSummary>, String> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT p.id, p.name, COUNT(i.path)
+                 FROM playlists p LEFT JOIN playlist_items i ON i.playlist_id = p.id
+                 GROUP BY p.id ORDER BY p.name COLLATE NOCASE",
+            )
+            .map_err(|error| error.to_string())?;
+
+        let rows = statement
+            .query_map([], |row| {
+                Ok(PlaylistSummary {
                     id: row.get(0)?,
+                    name: row.get(1)?,
+                    tracks: row.get::<_, i64>(2)? as usize,
+                })
+            })
+            .map_err(|error| error.to_string())?;
+
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn create_playlist(&mut self, name: &str) -> Result<i64, String> {
+        let name = checked_name(name)?;
+        self.connection
+            .execute(
+                "INSERT INTO playlists (name, created_at) VALUES (?1, ?2)",
+                params![name, now()],
+            )
+            .map_err(|error| error.to_string())?;
+
+        Ok(self.connection.last_insert_rowid())
+    }
+
+    pub fn rename_playlist(&mut self, id: i64, name: &str) -> Result<(), String> {
+        let name = checked_name(name)?;
+        self.connection
+            .execute(
+                "UPDATE playlists SET name = ?1 WHERE id = ?2",
+                params![name, id],
+            )
+            .map_err(|error| error.to_string())?;
+
+        Ok(())
+    }
+
+    pub fn delete_playlist(&mut self, id: i64) -> Result<(), String> {
+        self.connection
+            .execute("DELETE FROM playlists WHERE id = ?1", params![id])
+            .map_err(|error| error.to_string())?;
+
+        Ok(())
+    }
+
+    pub fn add_to_playlist(&mut self, playlist_id: i64, path: &str) -> Result<(), String> {
+        let position: i64 = self
+            .connection
+            .query_row(
+                "SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_items WHERE playlist_id = ?1",
+                params![playlist_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| error.to_string())?;
+
+        self.connection
+            .execute(
+                "INSERT OR IGNORE INTO playlist_items (playlist_id, path, position)
+                 VALUES (?1, ?2, ?3)",
+                params![playlist_id, path, position],
+            )
+            .map_err(|error| error.to_string())?;
+
+        Ok(())
+    }
+
+    pub fn remove_from_playlist(&mut self, playlist_id: i64, path: &str) -> Result<(), String> {
+        self.connection
+            .execute(
+                "DELETE FROM playlist_items WHERE playlist_id = ?1 AND path = ?2",
+                params![playlist_id, path],
+            )
+            .map_err(|error| error.to_string())?;
+
+        Ok(())
+    }
+
+    pub fn playlist_tracks(&self, playlist_id: i64) -> Result<Vec<Track>, String> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT t.id, i.path,
+                        COALESCE(t.title, ''), COALESCE(t.artist, ''), COALESCE(t.album, ''),
+                        COALESCE(t.genre, ''), t.year, COALESCE(t.duration_ms, 0),
+                        COALESCE(t.added_at, 0), COALESCE(t.cover_kind, 'none'), t.cover_ref,
+                        COALESCE(t.weight, 1.0), COALESCE(t.weight_changed_at, 0),
+                        COALESCE(t.favorite, 0), COALESCE(t.disliked, 0), t.lyrics_path,
+                        t.id IS NULL
+                 FROM playlist_items i
+                 LEFT JOIN tracks t ON t.path = i.path
+                 WHERE i.playlist_id = ?1
+                 ORDER BY i.position",
+            )
+            .map_err(|error| error.to_string())?;
+
+        let rows = statement
+            .query_map(params![playlist_id], |row| {
+                Ok(Track {
+                    id: row.get::<_, Option<i64>>(0)?.unwrap_or_default(),
                     path: row.get(1)?,
                     title: row.get(2)?,
                     artist: row.get(3)?,
@@ -252,12 +433,102 @@ impl Db {
                     added_at: row.get(8)?,
                     cover_kind: row.get(9)?,
                     cover_ref: row.get(10)?,
+                    weight: restored_weight(row.get(11)?, row.get(12)?),
+                    favorite: row.get::<_, i64>(13)? != 0,
+                    disliked: row.get::<_, i64>(14)? != 0,
+                    lyrics_path: row.get(15)?,
+                    missing: row.get::<_, i64>(16)? != 0,
                 })
             })
             .map_err(|error| error.to_string())?;
 
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(|error| error.to_string())
+    }
+
+    pub fn set_favorite(&mut self, path: &str, favorite: bool) -> Result<Track, String> {
+        self.connection
+            .execute(
+                "UPDATE tracks SET favorite = ?1 WHERE path = ?2",
+                params![i64::from(favorite), path],
+            )
+            .map_err(|error| error.to_string())?;
+
+        self.track_by_path(path)
+    }
+
+    pub fn set_disliked(&mut self, path: &str, disliked: bool) -> Result<Track, String> {
+        let weight = self.stored_weight(path)?;
+        let weight = if disliked {
+            weights::on_dislike(weight)
+        } else {
+            weight
+        };
+
+        self.write_weight(path, weight, disliked)?;
+        self.track_by_path(path)
+    }
+
+    pub fn apply_play_event(&mut self, path: &str, event: PlayEvent) -> Result<Track, String> {
+        let weight = self.stored_weight(path)?;
+        let weight = match event {
+            PlayEvent::Skip => weights::on_skip(weight),
+            PlayEvent::Finish => weights::on_finish(weight),
+        };
+
+        self.write_weight(path, weight, self.disliked(path)?)?;
+        self.track_by_path(path)
+    }
+
+    pub fn set_lyrics_path(
+        &mut self,
+        path: &str,
+        lyrics_path: Option<&str>,
+    ) -> Result<Track, String> {
+        self.connection
+            .execute(
+                "UPDATE tracks SET lyrics_path = ?1 WHERE path = ?2",
+                params![lyrics_path, path],
+            )
+            .map_err(|error| error.to_string())?;
+
+        self.track_by_path(path)
+    }
+
+    /// Stored weight with the time-based recovery already applied.
+    fn stored_weight(&self, path: &str) -> Result<f64, String> {
+        let (weight, changed_at): (f64, i64) = self
+            .connection
+            .query_row(
+                "SELECT weight, weight_changed_at FROM tracks WHERE path = ?1",
+                params![path],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .map_err(|error| error.to_string())?;
+
+        Ok(restored_weight(weight, changed_at))
+    }
+
+    fn disliked(&self, path: &str) -> Result<bool, String> {
+        self.connection
+            .query_row(
+                "SELECT disliked FROM tracks WHERE path = ?1",
+                params![path],
+                |row| Ok(row.get::<_, i64>(0)? != 0),
+            )
+            .map_err(|error| error.to_string())
+    }
+
+    fn write_weight(&self, path: &str, weight: f64, disliked: bool) -> Result<(), String> {
+        self.connection
+            .execute(
+                "UPDATE tracks SET weight = ?1, weight_changed_at = ?2, disliked = ?3
+                 WHERE path = ?4",
+                params![weight, now(), i64::from(disliked), path],
+            )
+            .map_err(|error| error.to_string())?;
+
+        Ok(())
     }
 
     pub fn albums(&self) -> Result<Vec<GroupSummary>, String> {
@@ -360,6 +631,47 @@ impl Db {
 
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(|error| error.to_string())
+    }
+}
+
+fn track_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {
+    Ok(Track {
+        id: row.get(0)?,
+        path: row.get(1)?,
+        title: row.get(2)?,
+        artist: row.get(3)?,
+        album: row.get(4)?,
+        genre: row.get(5)?,
+        year: row.get::<_, Option<i64>>(6)?.map(|year| year as u16),
+        duration_ms: row.get::<_, i64>(7)? as u64,
+        added_at: row.get(8)?,
+        cover_kind: row.get(9)?,
+        cover_ref: row.get(10)?,
+        weight: restored_weight(row.get(11)?, row.get(12)?),
+        favorite: row.get::<_, i64>(13)? != 0,
+        disliked: row.get::<_, i64>(14)? != 0,
+        lyrics_path: row.get(15)?,
+        missing: false,
+    })
+}
+
+fn restored_weight(weight: f64, changed_at: i64) -> f64 {
+    if changed_at <= 0 {
+        return weight;
+    }
+
+    let hours = (now() - changed_at).max(0) as f64 / 3600.0;
+
+    weights::restore(weight, hours)
+}
+
+fn checked_name(name: &str) -> Result<&str, String> {
+    let name = name.trim();
+
+    if name.is_empty() {
+        Err(String::from("playlist name is empty"))
+    } else {
+        Ok(name)
     }
 }
 
@@ -513,7 +825,97 @@ pub fn run(
                     let _ = events.send(LibraryEvent::Error(error));
                 }
             },
+            DbCommand::Playlists => refresh_playlists(&db, &events),
+            DbCommand::PlaylistTracks(id) => refresh_playlist(&db, &events, id),
+            DbCommand::CreatePlaylist(name) => match db.create_playlist(&name) {
+                Ok(id) => {
+                    let _ = events.send(LibraryEvent::PlaylistCreated(id));
+                    refresh_playlists(&db, &events);
+                }
+                Err(error) => {
+                    let _ = events.send(LibraryEvent::Error(error));
+                }
+            },
+            DbCommand::RenamePlaylist { id, name } => match db.rename_playlist(id, &name) {
+                Ok(()) => refresh_playlists(&db, &events),
+                Err(error) => {
+                    let _ = events.send(LibraryEvent::Error(error));
+                }
+            },
+            DbCommand::DeletePlaylist(id) => match db.delete_playlist(id) {
+                Ok(()) => refresh_playlists(&db, &events),
+                Err(error) => {
+                    let _ = events.send(LibraryEvent::Error(error));
+                }
+            },
+            DbCommand::AddToPlaylist { playlist_id, path } => {
+                match db.add_to_playlist(playlist_id, &path) {
+                    Ok(()) => {
+                        refresh_playlists(&db, &events);
+                        refresh_playlist(&db, &events, playlist_id);
+                    }
+                    Err(error) => {
+                        let _ = events.send(LibraryEvent::Error(error));
+                    }
+                }
+            }
+            DbCommand::RemoveFromPlaylist { playlist_id, path } => {
+                match db.remove_from_playlist(playlist_id, &path) {
+                    Ok(()) => {
+                        refresh_playlists(&db, &events);
+                        refresh_playlist(&db, &events, playlist_id);
+                    }
+                    Err(error) => {
+                        let _ = events.send(LibraryEvent::Error(error));
+                    }
+                }
+            }
+            DbCommand::SetFavorite { path, favorite } => {
+                send_track(db.set_favorite(&path, favorite), &events);
+            }
+            DbCommand::SetDisliked { path, disliked } => {
+                send_track(db.set_disliked(&path, disliked), &events);
+            }
+            DbCommand::ApplyPlayEvent { path, event } => {
+                send_track(db.apply_play_event(&path, event), &events);
+            }
+            DbCommand::SetLyricsPath { path, lyrics_path } => {
+                send_track(db.set_lyrics_path(&path, lyrics_path.as_deref()), &events);
+            }
             DbCommand::Shutdown => break,
+        }
+    }
+}
+
+fn refresh_playlists(db: &Db, events: &Sender<LibraryEvent>) {
+    match db.playlists() {
+        Ok(playlists) => {
+            let _ = events.send(LibraryEvent::Playlists(playlists));
+        }
+        Err(error) => {
+            let _ = events.send(LibraryEvent::Error(error));
+        }
+    }
+}
+
+fn refresh_playlist(db: &Db, events: &Sender<LibraryEvent>, id: i64) {
+    match db.playlist_tracks(id) {
+        Ok(tracks) => {
+            let _ = events.send(LibraryEvent::PlaylistTracks(tracks));
+        }
+        Err(error) => {
+            let _ = events.send(LibraryEvent::Error(error));
+        }
+    }
+}
+
+fn send_track(result: Result<Track, String>, events: &Sender<LibraryEvent>) {
+    match result {
+        Ok(track) => {
+            let _ = events.send(LibraryEvent::TrackUpdated(Box::new(track)));
+        }
+        Err(error) => {
+            let _ = events.send(LibraryEvent::Error(error));
         }
     }
 }
@@ -692,5 +1094,145 @@ mod tests {
                 .tracks,
             2
         );
+    }
+
+    fn temp_database(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("opsm-{name}-{}-{}.db", std::process::id(), now()))
+    }
+
+    fn remove_database(path: &Path) {
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(path.with_extension("db-wal"));
+        let _ = std::fs::remove_file(path.with_extension("db-shm"));
+    }
+
+    #[test]
+    fn upgrades_database_from_stage_four() {
+        let path = temp_database("migrate");
+        {
+            let connection = Connection::open(&path).unwrap();
+            connection
+                .execute_batch(
+                    "CREATE TABLE tracks (
+                        id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
+                        artist TEXT NOT NULL, album TEXT NOT NULL, genre TEXT NOT NULL,
+                        year INTEGER, duration_ms INTEGER NOT NULL, added_at INTEGER NOT NULL,
+                        mtime INTEGER NOT NULL, size INTEGER NOT NULL, search_key TEXT NOT NULL,
+                        cover_kind TEXT NOT NULL, cover_ref TEXT
+                     );
+                     CREATE TABLE folders (
+                        id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, added_at INTEGER NOT NULL
+                     );
+                     INSERT INTO tracks VALUES
+                        (1, '/music/a.mp3', 'A', 'B', 'C', 'Rock', 2020, 1000, 1, 0, 0,
+                         'a b c rock', 'none', NULL);",
+                )
+                .unwrap();
+        }
+
+        let mut db = Db::open(&path).unwrap();
+        let tracks = db.tracks(&TrackFilter::default()).unwrap();
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].weight, 1.0);
+        assert!(!tracks[0].favorite);
+        assert!(!tracks[0].disliked);
+        assert!(tracks[0].lyrics_path.is_none());
+        assert!(db.create_playlist("Дорога").is_ok());
+
+        drop(db);
+        remove_database(&path);
+    }
+
+    #[test]
+    fn playlists_keep_order_and_surface_missing_files() {
+        let mut db = Db::open_in_memory().unwrap();
+        db.apply_batch(&[input("One", "Band", "Album"), input("Two", "Band", "Album")])
+            .unwrap();
+
+        let id = db.create_playlist("Дорога").unwrap();
+        db.add_to_playlist(id, "/music/Band/One.mp3").unwrap();
+        db.add_to_playlist(id, "/music/Band/Two.mp3").unwrap();
+        db.add_to_playlist(id, "/music/Band/One.mp3").unwrap();
+
+        let tracks = db.playlist_tracks(id).unwrap();
+        assert_eq!(tracks.len(), 2);
+        assert_eq!(tracks[0].title, "One");
+        assert_eq!(tracks[1].title, "Two");
+        assert_eq!(db.playlists().unwrap()[0].tracks, 2);
+
+        db.delete_playlist(id).unwrap();
+        assert!(db.playlists().unwrap().is_empty());
+
+        let id = db.create_playlist("Дорога").unwrap();
+        db.add_to_playlist(id, "/music/Band/One.mp3").unwrap();
+        db.connection
+            .execute("DELETE FROM tracks WHERE path = '/music/Band/One.mp3'", [])
+            .unwrap();
+
+        let tracks = db.playlist_tracks(id).unwrap();
+        assert_eq!(tracks.len(), 1);
+        assert!(tracks[0].missing);
+        assert!(tracks[0].title.is_empty());
+    }
+
+    #[test]
+    fn playlist_name_cannot_be_empty() {
+        let mut db = Db::open_in_memory().unwrap();
+        assert!(db.create_playlist("   ").is_err());
+    }
+
+    #[test]
+    fn favorite_dislike_and_weight_events_persist() {
+        let mut db = Db::open_in_memory().unwrap();
+        let track = input("One", "Band", "Album");
+        db.apply_batch(std::slice::from_ref(&track)).unwrap();
+
+        let liked = db.set_favorite(&track.path, true).unwrap();
+        assert!(liked.favorite);
+
+        let disliked = db.set_disliked(&track.path, true).unwrap();
+        assert!(disliked.disliked);
+        assert!(disliked.weight < 1.0);
+
+        let cleared = db.set_disliked(&track.path, false).unwrap();
+        assert!(!cleared.disliked);
+
+        let skipped = db.apply_play_event(&track.path, PlayEvent::Skip).unwrap();
+        assert!(skipped.weight < cleared.weight);
+
+        let finished = db.apply_play_event(&track.path, PlayEvent::Finish).unwrap();
+        assert!(finished.weight > skipped.weight);
+    }
+
+    #[test]
+    fn weight_recovers_over_time_without_playback() {
+        let mut db = Db::open_in_memory().unwrap();
+        let track = input("One", "Band", "Album");
+        db.apply_batch(std::slice::from_ref(&track)).unwrap();
+        db.connection
+            .execute(
+                "UPDATE tracks SET weight = 0.2, weight_changed_at = ?1 WHERE path = ?2",
+                params![now() - 2 * 86_400, track.path],
+            )
+            .unwrap();
+
+        let tracks = db.tracks(&TrackFilter::default()).unwrap();
+        assert!(tracks[0].weight > 0.2);
+        assert!(tracks[0].weight < 1.0);
+    }
+
+    #[test]
+    fn manual_lyrics_path_is_stored() {
+        let mut db = Db::open_in_memory().unwrap();
+        let track = input("One", "Band", "Album");
+        db.apply_batch(std::slice::from_ref(&track)).unwrap();
+
+        let updated = db
+            .set_lyrics_path(&track.path, Some("/lyrics/one.lrc"))
+            .unwrap();
+        assert_eq!(updated.lyrics_path.as_deref(), Some("/lyrics/one.lrc"));
+
+        let cleared = db.set_lyrics_path(&track.path, None).unwrap();
+        assert!(cleared.lyrics_path.is_none());
     }
 }

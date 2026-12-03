@@ -10,7 +10,7 @@ use std::thread::JoinHandle;
 
 use crossbeam_channel::{Receiver, Sender};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Track {
     pub id: i64,
     pub path: String,
@@ -23,6 +23,27 @@ pub struct Track {
     pub added_at: i64,
     pub cover_kind: String,
     pub cover_ref: Option<String>,
+    pub weight: f64,
+    pub favorite: bool,
+    pub disliked: bool,
+    pub lyrics_path: Option<String>,
+    /// Set for a playlist entry whose file is no longer in the library.
+    pub missing: bool,
+}
+
+/// A playlist row shown in the sidebar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistSummary {
+    pub id: i64,
+    pub name: String,
+    pub tracks: usize,
+}
+
+/// What happened to the track that just left playback.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayEvent {
+    Skip,
+    Finish,
 }
 
 /// Everything the scanner knows about a file before it reaches the database.
@@ -96,6 +117,10 @@ pub enum LibraryEvent {
         errors: usize,
     },
     Tracks(Vec<Track>),
+    TrackUpdated(Box<Track>),
+    Playlists(Vec<PlaylistSummary>),
+    PlaylistCreated(i64),
+    PlaylistTracks(Vec<Track>),
     Albums(Vec<GroupSummary>),
     Artists(Vec<GroupSummary>),
     Genres(Vec<GroupSummary>),
@@ -118,6 +143,38 @@ pub enum DbCommand {
         failed: Vec<String>,
     },
     Tracks(TrackFilter),
+    Playlists,
+    PlaylistTracks(i64),
+    CreatePlaylist(String),
+    RenamePlaylist {
+        id: i64,
+        name: String,
+    },
+    DeletePlaylist(i64),
+    AddToPlaylist {
+        playlist_id: i64,
+        path: String,
+    },
+    RemoveFromPlaylist {
+        playlist_id: i64,
+        path: String,
+    },
+    SetFavorite {
+        path: String,
+        favorite: bool,
+    },
+    SetDisliked {
+        path: String,
+        disliked: bool,
+    },
+    ApplyPlayEvent {
+        path: String,
+        event: PlayEvent,
+    },
+    SetLyricsPath {
+        path: String,
+        lyrics_path: Option<String>,
+    },
     Albums,
     Artists,
     Genres,
@@ -196,6 +253,62 @@ impl Library {
 
     pub fn duplicates(&self) {
         let _ = self.commands.send(DbCommand::Duplicates);
+    }
+
+    pub fn playlists(&self) {
+        let _ = self.commands.send(DbCommand::Playlists);
+    }
+
+    pub fn playlist_tracks(&self, id: i64) {
+        let _ = self.commands.send(DbCommand::PlaylistTracks(id));
+    }
+
+    pub fn create_playlist(&self, name: String) {
+        let _ = self.commands.send(DbCommand::CreatePlaylist(name));
+    }
+
+    pub fn rename_playlist(&self, id: i64, name: String) {
+        let _ = self.commands.send(DbCommand::RenamePlaylist { id, name });
+    }
+
+    pub fn delete_playlist(&self, id: i64) {
+        let _ = self.commands.send(DbCommand::DeletePlaylist(id));
+    }
+
+    pub fn add_to_playlist(&self, playlist_id: i64, path: String) {
+        let _ = self
+            .commands
+            .send(DbCommand::AddToPlaylist { playlist_id, path });
+    }
+
+    pub fn remove_from_playlist(&self, playlist_id: i64, path: String) {
+        let _ = self
+            .commands
+            .send(DbCommand::RemoveFromPlaylist { playlist_id, path });
+    }
+
+    pub fn set_favorite(&self, path: String, favorite: bool) {
+        let _ = self
+            .commands
+            .send(DbCommand::SetFavorite { path, favorite });
+    }
+
+    pub fn set_disliked(&self, path: String, disliked: bool) {
+        let _ = self
+            .commands
+            .send(DbCommand::SetDisliked { path, disliked });
+    }
+
+    pub fn apply_play_event(&self, path: String, event: PlayEvent) {
+        let _ = self
+            .commands
+            .send(DbCommand::ApplyPlayEvent { path, event });
+    }
+
+    pub fn set_lyrics_path(&self, path: String, lyrics_path: Option<String>) {
+        let _ = self
+            .commands
+            .send(DbCommand::SetLyricsPath { path, lyrics_path });
     }
 
     pub fn events(&self) -> &Receiver<LibraryEvent> {

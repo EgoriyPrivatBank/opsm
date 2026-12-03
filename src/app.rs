@@ -459,6 +459,10 @@ impl App {
                         self.query_tracks();
                     }
                     LibraryEvent::Duplicates(_) => {}
+                    LibraryEvent::TrackUpdated(_)
+                    | LibraryEvent::Playlists(_)
+                    | LibraryEvent::PlaylistCreated(_)
+                    | LibraryEvent::PlaylistTracks(_) => {}
                     LibraryEvent::Error(error) => {
                         log::error!("library: {error}");
                         self.error = Some(error);
