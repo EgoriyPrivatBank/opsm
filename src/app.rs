@@ -2990,6 +2990,8 @@ fn player_bar(app: &App) -> Element<'_, Message> {
         .map(|duration| duration.as_secs_f32())
         .unwrap_or(0.0);
 
+    let muted = app.playback.as_ref().is_some_and(|state| state.muted);
+
     let cover_widget: Element<'_, Message> = match track {
         Some(track) => cover(app, track, 56.0),
         None => placeholder(app, 56.0),
@@ -3037,13 +3039,13 @@ fn player_bar(app: &App) -> Element<'_, Message> {
             .spacing(6)
             .align_y(Alignment::Center),
             row![
-                container(
-                    button(text("🔊").size(14))
-                        .on_press(Message::ToggleMute)
-                        .padding(6)
-                        .style(theme::ghost_button(&app.palette)),
-                )
-                .id(Id::new("player-mute")),
+                toggle_button(
+                    app,
+                    "player-mute",
+                    if muted { "🔇" } else { "🔊" },
+                    Message::ToggleMute,
+                    muted,
+                ),
                 container(volume).id(Id::new("volume-slider")).width(120),
             ]
             .spacing(6)
@@ -3972,5 +3974,36 @@ mod tests {
                 .any(|message| matches!(message, Message::SortBy(SortKey::Artist))),
             "the header must ask for artist sorting, got {messages:?}"
         );
+    }
+
+    #[test]
+    fn mute_button_shows_state() {
+        let mut app = App::for_tests();
+        app.playback = Some(PlaybackState {
+            playing: false,
+            position: Duration::ZERO,
+            duration: None,
+            volume: 0.8,
+            muted: false,
+            index: None,
+            queue_len: 0,
+            shuffle: false,
+            repeat: Repeat::Off,
+            device: None,
+        });
+        let window = window::Id::unique();
+
+        {
+            let mut simulator = iced_test::Simulator::new(view(&app, window));
+            simulator
+                .find(String::from("🔊"))
+                .expect("the unmuted button must show a speaker");
+        }
+
+        app.playback.as_mut().expect("playback").muted = true;
+        let mut simulator = iced_test::Simulator::new(view(&app, window));
+        simulator
+            .find(String::from("🔇"))
+            .expect("the muted button must show a crossed-out speaker");
     }
 }
