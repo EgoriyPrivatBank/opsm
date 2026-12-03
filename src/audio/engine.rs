@@ -29,6 +29,11 @@ pub enum Command {
         tracks: Vec<QueueTrack>,
         start: usize,
     },
+    /// Adds tracks to the end without touching the current one.
+    Enqueue {
+        tracks: Vec<QueueTrack>,
+        play: bool,
+    },
     Play,
     Pause,
     Toggle,
@@ -282,6 +287,15 @@ impl Audio {
                 }
 
                 self.start_current(Duration::ZERO, true);
+            }
+            Command::Enqueue { tracks, play } => {
+                self.queue.append(tracks);
+
+                if play && self.player.is_none() {
+                    self.start_current(Duration::ZERO, true);
+                } else {
+                    self.emit_state();
+                }
             }
             Command::Play => {
                 if let Some(fade) = &self.fade {

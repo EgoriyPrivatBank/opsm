@@ -4,6 +4,7 @@
 pub mod tray;
 
 pub mod game_mode;
+pub mod single_instance;
 
 /// Tray menu commands and icon clicks forwarded to the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

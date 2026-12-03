@@ -1,8 +1,10 @@
 //! OPSM window: layout, playback wiring, library views.
 
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crossbeam_channel::Receiver;
 use iced::widget::{
     Id, Stack, button, column, container, image, mouse_area, pick_list, row, scrollable, slider,
     space, text, text_input, vertical_slider,
@@ -28,16 +30,22 @@ use crate::system::tray;
 use crate::system::{TrayCommand, tray_menu_title};
 use crate::theme::{self, Palette};
 
-pub fn run() -> iced::Result {
-    iced::daemon(boot, update, view)
-        .title(|_: &App, _: window::Id| String::from("OPSM"))
-        .theme(|app: &App, _: window::Id| app.theme.clone())
-        .style(|app: &App, _: &Theme| iced::theme::Style {
-            background_color: app.palette.window,
-            text_color: app.palette.text,
-        })
-        .subscription(subscription)
-        .run()
+pub fn run(external: Receiver<Vec<String>>, startup: Vec<String>) -> iced::Result {
+    let external = Arc::new(Mutex::new(external));
+
+    iced::daemon(
+        move || boot(external.clone(), startup.clone()),
+        update,
+        view,
+    )
+    .title(|_: &App, _: window::Id| String::from("OPSM"))
+    .theme(|app: &App, _: window::Id| app.theme.clone())
+    .style(|app: &App, _: &Theme| iced::theme::Style {
+        background_color: app.palette.window,
+        text_color: app.palette.text,
+    })
+    .subscription(subscription)
+    .run()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,6 +114,7 @@ pub struct App {
     last_game_check: Instant,
     white_list_text: String,
     black_list_text: String,
+    external: Arc<Mutex<Receiver<Vec<String>>>>,
 }
 
 #[derive(Debug, Clone)]
@@ -165,6 +174,7 @@ pub enum Message {
     DismissError,
     Focus(bool),
     QueuePressed(usize),
+    FileDropped(PathBuf),
     OpenNowPlaying,
     WindowDrag,
     StartResize(window::Direction),
@@ -173,7 +183,7 @@ pub enum Message {
     CloseApp,
 }
 
-fn boot() -> (App, Task<Message>) {
+fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (App, Task<Message>) {
     let settings = settings::load();
     let lang = Lang::from_code(&settings.language);
     let palette = theme::violet_night();
@@ -251,7 +261,12 @@ fn boot() -> (App, Task<Message>) {
         last_game_check: Instant::now(),
         white_list_text,
         black_list_text,
+        external,
     };
+
+    if !startup.is_empty() {
+        app.append_paths(startup);
+    }
 
     if let Some(library) = &app.library {
         library.playlists();
@@ -331,6 +346,26 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     }
                     TrayCommand::Quit => return app.exit(),
                 }
+            }
+
+            let mut forwarded = Vec::new();
+
+            if let Ok(receiver) = app.external.lock() {
+                while let Ok(paths) = receiver.try_recv() {
+                    forwarded.push(paths);
+                }
+            }
+
+            if !forwarded.is_empty() {
+                for paths in forwarded {
+                    app.append_paths(paths);
+                }
+
+                // A second launch brings the running window to the front.
+                return match app.window {
+                    Some(id) => window::gain_focus(id),
+                    None => open_window(),
+                };
             }
 
             if app.window.is_none() {
@@ -789,6 +824,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             app.play_queue_index(index);
             Task::none()
         }
+        Message::FileDropped(path) => {
+            app.append_paths(vec![path.to_string_lossy().into_owned()]);
+            Task::none()
+        }
         Message::CloseApp => app.exit(),
     }
 }
@@ -918,15 +957,59 @@ impl App {
         tracks
             .iter()
             .filter(|track| !track.missing)
-            .map(|track| QueueTrack {
-                path: PathBuf::from(&track.path),
-                weight: track.weight,
-                disliked: track.disliked,
-                replay_gain: track.replay_gain,
-                replay_peak: track.replay_peak,
-                replay_checked: track.replay_checked,
-            })
+            .map(to_queue_track)
             .collect()
+    }
+
+    /// Adds files from a second launch or a window drop to the queue end.
+    fn append_paths(&mut self, paths: Vec<String>) {
+        let tracks: Vec<Track> = paths.iter().map(|path| self.track_for_path(path)).collect();
+
+        if tracks.is_empty() {
+            return;
+        }
+
+        let play = self.current.is_none();
+        let queue_tracks = tracks.iter().map(to_queue_track).collect();
+        self.send(Command::Enqueue {
+            tracks: queue_tracks,
+            play,
+        });
+        self.queue.extend(tracks);
+    }
+
+    /// Library row when the file is known, a minimal row otherwise.
+    fn track_for_path(&self, path: &str) -> Track {
+        if let Some(track) = self.find_track(path) {
+            return track.clone();
+        }
+
+        let title = std::path::Path::new(path)
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.to_owned());
+
+        Track {
+            id: 0,
+            path: path.to_owned(),
+            title,
+            artist: String::new(),
+            album: String::new(),
+            genre: String::new(),
+            year: None,
+            duration_ms: 0,
+            added_at: 0,
+            cover_kind: String::from("none"),
+            cover_ref: None,
+            weight: 1.0,
+            favorite: false,
+            disliked: false,
+            lyrics_path: None,
+            replay_gain: None,
+            replay_peak: None,
+            replay_checked: false,
+            missing: false,
+        }
     }
 
     fn find_track(&self, path: &str) -> Option<&Track> {
@@ -1245,6 +1328,15 @@ fn subscription(app: &App) -> Subscription<Message> {
     if app.settings.hotkeys {
         subscriptions.push(iced::keyboard::listen().map(Message::Key));
     }
+
+    subscriptions.push(iced::event::listen_with(
+        |event, _status, _window| match event {
+            iced::Event::Window(iced::window::Event::FileDropped(path)) => {
+                Some(Message::FileDropped(path))
+            }
+            _ => None,
+        },
+    ));
 
     if app.screen == Screen::NowPlaying && app.window.is_some() && !app.game_mode {
         subscriptions.push(iced::time::every(Duration::from_millis(33)).map(|_| Message::Spectrum));
@@ -2518,6 +2610,17 @@ fn settings_view(app: &App) -> Element<'_, Message> {
     .padding(24)
     .style(theme::panel(&app.palette))
     .into()
+}
+
+fn to_queue_track(track: &Track) -> QueueTrack {
+    QueueTrack {
+        path: PathBuf::from(&track.path),
+        weight: track.weight,
+        disliked: track.disliked,
+        replay_gain: track.replay_gain,
+        replay_peak: track.replay_peak,
+        replay_checked: track.replay_checked,
+    }
 }
 
 fn queue_start(tracks: &[Track], index: usize) -> usize {

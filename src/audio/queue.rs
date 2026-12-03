@@ -70,6 +70,24 @@ impl Queue {
         }
     }
 
+    /// Adds tracks to the end; an empty queue starts at the first added one.
+    pub fn append(&mut self, tracks: Vec<QueueTrack>) {
+        if tracks.is_empty() {
+            return;
+        }
+
+        let first_new = self.tracks.len();
+        let was_empty = self.current.is_none();
+        self.tracks.extend(tracks);
+        self.visited.resize(self.tracks.len(), false);
+
+        if was_empty {
+            self.current = Some(first_new);
+            self.visited[first_new] = true;
+            self.history = vec![first_new];
+        }
+    }
+
     pub fn set_shuffle(&mut self, shuffle: bool) {
         self.shuffle = shuffle;
         self.history = self.current.into_iter().collect();
@@ -280,6 +298,28 @@ mod tests {
         (0..count)
             .map(|index| QueueTrack::new(PathBuf::from(format!("track{index}.mp3"))))
             .collect()
+    }
+
+    #[test]
+    fn append_keeps_current_and_adds_to_the_end() {
+        let mut queue = Queue::new();
+        queue.set_tracks(tracks(2), 0);
+        queue.append(vec![QueueTrack::new(PathBuf::from("new.mp3"))]);
+
+        assert_eq!(queue.len(), 3);
+        assert_eq!(queue.current_index(), Some(0));
+        assert_eq!(queue.next(false), Some(1));
+        assert_eq!(queue.next(false), Some(2));
+        assert_eq!(queue.current_path(), Some(Path::new("new.mp3")));
+    }
+
+    #[test]
+    fn append_to_empty_queue_selects_the_first_new_track() {
+        let mut queue = Queue::new();
+        queue.append(tracks(2));
+
+        assert_eq!(queue.current_index(), Some(0));
+        assert_eq!(queue.current_path(), Some(Path::new("track0.mp3")));
     }
 
     #[test]
