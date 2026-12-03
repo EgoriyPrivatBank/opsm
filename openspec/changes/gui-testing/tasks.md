@@ -34,7 +34,7 @@
 - [x] 5.6 Внешний файл при активном поиске разрешается в запись библиотеки: пути идут в `DbCommand::ResolvePaths`, база ищет по всем трекам; delta-спека `music-library`, тесты `cargo test external_file_search` и `resolve_paths_uses_the_whole_library`, живая проверка.
 - [x] 5.7 Память окна: флаг «развёрнуто» при выходе из трея со свёрнутым окном: `remember_window` пишет признак и для свёрнутого снимка, размер и позиция не меняются; delta-спека `settings-storage`, тест `cargo test window_maximized_quit`, живая проверка.
 - [x] 5.8 Взвешенный шаффл не повторяет трек подряд при трёх и более треках (при двух веса важнее); решение в `docs/bugs.md`, delta-спека `smart-shuffle`, тест `cargo test shuffle_no_repeat`.
-- [ ] 5.9 «Избранное» и плейлист учитывают `sidebar = right`; delta-спека `ui-shell`, тест и исправление (`cargo test sidebar_right`).
+- [x] 5.9 «Избранное» и плейлист учитывают `sidebar = right`; delta-спека `ui-shell`, тест и исправление (`cargo test sidebar_right`).
 - [ ] 5.10 Хвосты RU/EN: непереведённые строки; delta-спека `ui-shell`, тест полноты словарей (`cargo test i18n_complete`).
 - [ ] 5.11 Linux: `cargo build --release` под Linux (если есть среда) или явная запись «на Linux не проверено» в `docs/status.md`; `docs/manual-checks.md` с шагами для Linux (`cargo build`).
 

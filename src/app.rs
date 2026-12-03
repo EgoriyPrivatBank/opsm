@@ -2315,6 +2315,7 @@ fn sidebar(app: &App) -> Element<'_, Message> {
     }
 
     container(items)
+        .id(Id::new("sidebar"))
         .width(if icons { 72.0 } else { 215.0 })
         .height(Fill)
         .padding(if icons { 10 } else { 16 })
@@ -2389,14 +2390,9 @@ fn saved_view<'a>(
         },
     );
 
-    row![
-        sidebar(app),
-        column![header, body].spacing(14).width(Fill).height(Fill)
-    ]
-    .spacing(14)
-    .width(Fill)
-    .height(Fill)
-    .into()
+    let main = column![header, body].spacing(14).width(Fill).height(Fill);
+
+    with_sidebar(app, main.into())
 }
 
 fn library_header(app: &App) -> Element<'_, Message> {
@@ -3718,5 +3714,28 @@ mod tests {
         assert!(!should_collapse_to_tray(false, true, false));
         assert!(!should_collapse_to_tray(true, false, false));
         assert!(!should_collapse_to_tray(true, true, true));
+    }
+
+    #[test]
+    fn sidebar_right() {
+        let mut app = App::for_tests();
+        app.layout.sidebar = String::from("right");
+        app.screen = Screen::Favorites;
+        let window = window::Id::unique();
+
+        let mut simulator = iced_test::Simulator::new(view(&app, window));
+        let sidebar = simulator
+            .find(iced_test::selector::id("sidebar"))
+            .expect("sidebar");
+        let header = simulator
+            .find(String::from("треков: 0"))
+            .expect("favorites header");
+
+        assert!(
+            sidebar.bounds().x > header.bounds().x,
+            "the sidebar must be on the right, at {} and the content at {}",
+            sidebar.bounds().x,
+            header.bounds().x
+        );
     }
 }

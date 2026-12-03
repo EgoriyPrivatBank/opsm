@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "src/app.rs": {
-    "mtime": 1796319339.676759,
-    "seen": 1796320187.8953495,
-    "ast_hash": "841a3b80f7dea4ae0cfd8bd94e525bff",
+    "mtime": 1796322365.6758654,
+    "seen": 1796322563.0294843,
+    "ast_hash": "29b94c93963e7690994fec3f99f6e7d7",
     "semantic_hash": ""
   },
   "src/audio/crossfade.rs": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "docs/status.md": {
-    "mtime": 1796322091.7233045,
-    "seen": 1796322237.1143963,
-    "ast_hash": "1675077c738da26f6478459d6ead343b",
+    "mtime": 1796322409.4256065,
+    "seen": 1796322563.0295634,
+    "ast_hash": "4f1052b8f198bd1852f0e1e5d07b290b",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-03-stage5-playlists-weights-lyrics/design.md": {
@@ -762,15 +762,15 @@
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/tasks.md": {
-    "mtime": 1796322078.6840725,
-    "seen": 1796322237.1144996,
-    "ast_hash": "832fa8fceebb2ad2c16ad0c72b560977",
+    "mtime": 1796322411.7179894,
+    "seen": 1796322563.0296423,
+    "ast_hash": "7e2f3f2f73a2f68528b92aeefde197c3",
     "semantic_hash": ""
   },
   "docs/bugs.md": {
-    "mtime": 1796321962.2890513,
-    "seen": 1796322237.114377,
-    "ast_hash": "4a8fb2b43989b1bf91f0c4e44d033370",
+    "mtime": 1796322392.264608,
+    "seen": 1796322563.0295484,
+    "ast_hash": "c2125527f5a3daed27a7a05df417af45",
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/playlists-favorites/spec.md": {
@@ -780,9 +780,9 @@
     "semantic_hash": ""
   },
   "docs/manual-checks.md": {
-    "mtime": 1796322093.9350798,
-    "seen": 1796322237.1143816,
-    "ast_hash": "7685b3d4a1c069b4f867e2a65867c58f",
+    "mtime": 1796322400.902565,
+    "seen": 1796322563.029552,
+    "ast_hash": "98b644f9cd42c301f2cedb817338bd6e",
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/audio-playback/spec.md": {
@@ -813,6 +813,12 @@
     "mtime": 1796322075.4983468,
     "seen": 1796322237.1144955,
     "ast_hash": "9e4fd8da807e88b052d536f5fe66d02a",
+    "semantic_hash": ""
+  },
+  "openspec/changes/gui-testing/specs/ui-shell/spec.md": {
+    "mtime": 1796322395.8674245,
+    "seen": 1796322563.0296407,
+    "ast_hash": "b86ed3db3b9ec3d42d1c1111c917d758",
     "semantic_hash": ""
   }
 }

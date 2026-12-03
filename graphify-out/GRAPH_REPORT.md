@@ -1,17 +1,17 @@
 # Graph Report - music-player-rust  (2026-12-03)
 
 ## Corpus Check
-- 132 files · ~113,346 words
+- 133 files · ~113,756 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 11 file(s) not represented in the graph (top: .toml 7, (none) 3, .ice 1)
 
 ## Summary
-- 2834 nodes · 4149 edges · 254 communities (209 shown, 45 thin omitted)
+- 2842 nodes · 4159 edges · 260 communities (213 shown, 47 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 87 edges (avg confidence: 0.76)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ac1d1b32`
+- Built from commit: `77973cb1`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -212,7 +212,7 @@
 - Tasks
 - settings.rs
 - library/mod.rs
-- Player
+- FadeResume
 - ADDED Requirements
 - audio_probe.rs
 - tags.rs
@@ -232,6 +232,11 @@
 - Ручные проверки
 - Requirement: External Files Resolve Against The Whole Library
 - Requirement: Shuffle Does Not Repeat The Previous Track
+- game_mode.rs
+- super
+- HeadlessProgram
+- Journal
+- Requirement: Sidebar Side Applies To Every Screen
 
 ## God Nodes (most connected - your core abstractions)
 1. `Message` - 131 edges
@@ -241,9 +246,9 @@
 5. `LibraryEvent` - 37 edges
 6. `Db` - 37 edges
 7. `Audio` - 36 edges
-8. `Статус OPSM` - 34 edges
-9. `DbCommand` - 34 edges
-10. `update()` - 34 edges
+8. `Статус OPSM` - 35 edges
+9. `update()` - 34 edges
+10. `DbCommand` - 34 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `background_layer()` --references--> `image`  [INFERRED]
@@ -260,7 +265,7 @@
 ## Import Cycles
 - 1-file cycle: `src/system/mod.rs -> src/system/mod.rs`
 
-## Communities (254 total, 45 thin omitted)
+## Communities (260 total, 47 thin omitted)
 
 ### Community 0 - "TrayCommand"
 Cohesion: 0.19
@@ -559,8 +564,8 @@ Cohesion: 0.67
 Nodes (3): 8.1 `ebur128` — рекомендую, 8.2 Прочие крейты, 8. ReplayGain / EBU R128
 
 ### Community 74 - "single_instance.rs"
-Cohesion: 0.07
-Nodes (32): file_args(), file_argument(), log_flag_is_not_a_file_argument(), main(), run_primary(), blacklist_wins_over_fullscreen(), desktop_shell_is_never_a_game(), empty_process_is_not_a_game() (+24 more)
+Cohesion: 0.14
+Nodes (15): can_connect(), claim(), dead_channel(), empty_message_keeps_no_paths(), format_paths(), forward(), forwarding_reaches_the_listener(), name_is_taken() (+7 more)
 
 ### Community 75 - "Requirement: Panel And Window Customization"
 Cohesion: 0.33
@@ -748,19 +753,19 @@ Nodes (5): 1. База, 2. Сканирование и теги, 3. Провер
 
 ### Community 133 - "Message"
 Cohesion: 0.03
-Nodes (70): library_header(), Message, AddToPlaylist, BlackListChanged, CloseApp, Closed, CloseRequested, CreatePlaylist (+62 more)
+Nodes (72): library_header(), Message, AddToPlaylist, BlackListChanged, CloseApp, Closed, CloseRequested, CreatePlaylist (+64 more)
 
 ### Community 134 - "lyrics.rs"
 Cohesion: 0.14
 Nodes (25): applies_offset_to_every_line(), expands_multiple_timestamps_per_line(), finds_current_line(), from_lrc(), from_tag(), ignores_byte_order_mark_before_first_timestamp(), line_at(), load() (+17 more)
 
 ### Community 135 - "Element"
-Cohesion: 0.17
-Nodes (24): image, background_layer(), cover(), equalizer_card(), error_banner(), favorites_view(), library_content(), library_view() (+16 more)
+Cohesion: 0.18
+Nodes (25): image, background_layer(), cover(), equalizer_card(), error_banner(), favorites_view(), library_content(), library_view() (+17 more)
 
 ### Community 136 - "App"
 Cohesion: 0.13
-Nodes (10): App, background_for(), blurred_cover(), boot(), focus_existing_window(), Playlist, queue_start(), run() (+2 more)
+Nodes (10): App, background_for(), blurred_cover(), boot(), Playlist, minimal_track(), queue_start(), run() (+2 more)
 
 ### Community 138 - "Design — интерфейс"
 Cohesion: 0.22
@@ -787,8 +792,8 @@ Cohesion: 0.15
 Nodes (12): ADDED Requirements, Requirement: Dislike Mark Visibility, Requirement: Equalizer Toggle State, Requirement: Frameless Window Resizing, Scenario: Bottom-right corner, Scenario: Hide the card, Scenario: Mark a track, Scenario: Minimum size (+4 more)
 
 ### Community 145 - "diagnostics.rs"
-Cohesion: 0.09
-Nodes (21): civil_from_days(), clip_detail(), crash_report_holds_backtrace_and_tail(), detail_is_clipped(), DETAIL_LIMIT, drive_path_start(), install_panic_hook(), is_noise() (+13 more)
+Cohesion: 0.11
+Nodes (18): civil_from_days(), clip_detail(), crash_report_holds_backtrace_and_tail(), detail_is_clipped(), DETAIL_LIMIT, drive_path_start(), install_panic_hook(), is_noise() (+10 more)
 
 ### Community 146 - "Design"
 Cohesion: 0.25
@@ -804,11 +809,11 @@ Nodes (23): main(), wait_albums(), wait_artists(), wait_duplicates(), wait_for()
 
 ### Community 149 - "DbCommand"
 Cohesion: 0.08
-Nodes (22): DbCommand, AddToPlaylist, Albums, ApplyPlayEvent, Artists, Batch, BeginScan, Duplicates (+14 more)
+Nodes (22): DbCommand, AddToPlaylist, Albums, ApplyPlayEvent, Artists, Batch, BeginScan, CreatePlaylist (+14 more)
 
 ### Community 150 - "Library"
 Cohesion: 0.08
-Nodes (3): CreatePlaylist, DeletePlaylist, Library
+Nodes (3): PlaylistTracks, ResolvePaths, Library
 
 ### Community 151 - "crossfade.rs"
 Cohesion: 0.11
@@ -860,7 +865,7 @@ Nodes (8): 1. Уже написано до изменения, 2. Схема и 
 
 ### Community 163 - "Статус OPSM"
 Cohesion: 0.06
-Nodes (34): Баг 5.1: «Избранное» при исчезновении файла, Баг 5.2: кроссфейд и смена устройства вывода, Баг 5.3: перемотка во время кроссфейда, Баг 5.4: меню трея на языке интерфейса, Баг 5.5: Win+D и меню панели задач не уводят окно в трей, Баг 5.6: внешний файл при активном поиске, Баг 5.7: признак «развёрнуто» при выходе со свёрнутым окном, Баг 5.8: взвешенный шаффл повторял трек подряд (+26 more)
+Nodes (35): Баг 5.1: «Избранное» при исчезновении файла, Баг 5.2: кроссфейд и смена устройства вывода, Баг 5.3: перемотка во время кроссфейда, Баг 5.4: меню трея на языке интерфейса, Баг 5.5: Win+D и меню панели задач не уводят окно в трей, Баг 5.6: внешний файл при активном поиске, Баг 5.7: признак «развёрнуто» при выходе со свёрнутым окном, Баг 5.8: взвешенный шаффл повторял трек подряд (+27 more)
 
 ### Community 164 - "Proposal"
 Cohesion: 0.25
@@ -931,12 +936,12 @@ Cohesion: 0.67
 Nodes (3): Requirement: Weight Update Persisted Before Restart, Scenario: Broken file does not write weight, Scenario: Skip then restart
 
 ### Community 181 - "engine.rs"
-Cohesion: 0.19
+Cohesion: 0.17
 Nodes (8): Engine, Event, Error, Played, ReplayGain, State, TrackChanged, run()
 
 ### Community 184 - "device.rs"
-Cohesion: 0.24
-Nodes (4): find(), list(), open_default(), OutputDevice
+Cohesion: 0.32
+Nodes (3): list(), open_default(), OutputDevice
 
 ### Community 185 - "Design"
 Cohesion: 0.25
@@ -1007,8 +1012,8 @@ Cohesion: 0.25
 Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 207 - "engine.rs"
-Cohesion: 0.15
-Nodes (16): analyze_replay_gain(), crossfade_device(), crossfade_seek(), DEFAULT_CROSSFADE, gain_from_rms(), negative_gain_lowers_volume(), peak_limits_boost(), Prepared (+8 more)
+Cohesion: 0.14
+Nodes (17): analyze_replay_gain(), crossfade_device(), crossfade_seek(), DEFAULT_CROSSFADE, file_name(), gain_from_rms(), negative_gain_lowers_volume(), peak_limits_boost() (+9 more)
 
 ### Community 208 - "Tasks"
 Cohesion: 0.25
@@ -1027,8 +1032,8 @@ Cohesion: 0.14
 Nodes (13): ADDED Requirements, Purpose, Requirement: High-Frequency Messages Are Skipped, Requirement: Interface Messages Are Journaled, Requirement: Music Paths Are Shortened, Requirement: Panic Writes a Crash Report, Scenario: Debug build writes messages, Scenario: Log line for a track from another disk (+5 more)
 
 ### Community 214 - "audio_probe.rs"
-Cohesion: 0.33
-Nodes (4): collect(), file_name(), main(), print_event()
+Cohesion: 0.25
+Nodes (5): find(), collect(), file_name(), main(), print_event()
 
 ### Community 215 - "tags.rs"
 Cohesion: 0.27
@@ -1055,8 +1060,8 @@ Cohesion: 0.29
 Nodes (6): Context, Decisions, Design, Goals / Non-Goals, Open Questions, Risks / Trade-offs
 
 ### Community 226 - "app.rs"
-Cohesion: 0.05
-Nodes (25): action_log_skips_ticks_and_names_messages(), action_of(), average_cover_color(), external_file_search(), for_tests_renders_main_screens(), headless_screenshot_of_queue(), HeadlessProgram, ice_queue_navigation() (+17 more)
+Cohesion: 0.06
+Nodes (21): action_log_skips_ticks_and_names_messages(), action_of(), average_cover_color(), external_file_search(), for_tests_renders_main_screens(), headless_screenshot_of_queue(), ice_queue_navigation(), log_action() (+13 more)
 
 ### Community 227 - "path"
 Cohesion: 0.21
@@ -1071,8 +1076,8 @@ Cohesion: 0.22
 Nodes (8): ADDED Requirements, Purpose, Requirement: Crossfade survives an output device switch, Requirement: Seeking during a crossfade, Scenario: Перемотка во время кроссфейда, Scenario: Смена устройства во время кроссфейда, Scenario: Уходящий трек не открылся на новом устройстве, Spec Delta
 
 ### Community 234 - "Баги"
-Cohesion: 0.17
-Nodes (11): B5.1 «Избранное» теряет трек, когда файл исчезает из библиотеки, B5.2 Кроссфейд обрывает уходящий трек при смене устройства вывода, B5.3 Кроссфейд: перемотка двигает только входящий трек, B5.4 Меню трея всегда на русском языке, B5.5 Win+D и меню панели задач не уводят окно в трей, B5.6 Внешний файл при активном поиске получает строку из имени файла, B5.7 Выход со свёрнутым окном оставляет старый признак «развёрнуто», B5.8 Взвешенный шаффл повторяет трек подряд (+3 more)
+Cohesion: 0.15
+Nodes (12): B5.1 «Избранное» теряет трек, когда файл исчезает из библиотеки, B5.2 Кроссфейд обрывает уходящий трек при смене устройства вывода, B5.3 Кроссфейд: перемотка двигает только входящий трек, B5.4 Меню трея всегда на русском языке, B5.5 Win+D и меню панели задач не уводят окно в трей, B5.6 Внешний файл при активном поиске получает строку из имени файла, B5.7 Выход со свёрнутым окном оставляет старый признак «развёрнуто», B5.8 Взвешенный шаффл повторяет трек подряд (+4 more)
 
 ### Community 236 - "Requirement: Window Memory Keeps A Fresh Maximized Flag"
 Cohesion: 0.40
@@ -1098,24 +1103,40 @@ Nodes (4): ADDED Requirements, Requirement: External Files Resolve Against The W
 Cohesion: 0.40
 Nodes (4): ADDED Requirements, Requirement: Shuffle Does Not Repeat The Previous Track, Scenario: No repeat with many tracks, Scenario: Two tracks keep their weights
 
+### Community 254 - "game_mode.rs"
+Cohesion: 0.24
+Nodes (12): blacklist_wins_over_fullscreen(), desktop_shell_is_never_a_game(), empty_process_is_not_a_game(), Foreground, foreground(), fullscreen_unknown_app_is_a_game(), is_game(), names_ignore_case_and_path() (+4 more)
+
+### Community 255 - "super"
+Cohesion: 0.27
+Nodes (5): file_args(), file_argument(), log_flag_is_not_a_file_argument(), main(), run_primary()
+
+### Community 257 - "Journal"
+Cohesion: 0.31
+Nodes (3): Journal, recent_buffer_keeps_two_hundred(), record_message_formats_window_and_theme()
+
+### Community 258 - "Requirement: Sidebar Side Applies To Every Screen"
+Cohesion: 0.40
+Nodes (4): ADDED Requirements, Requirement: Sidebar Side Applies To Every Screen, Scenario: Right sidebar on a playlist, Scenario: Right sidebar on favorites
+
 ## Knowledge Gaps
-- **234 isolated node(s):** `Off`, `One`, `All`, `Next`, `PlayPause` (+229 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1643 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **45 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **234 isolated node(s):** `All`, `Albums`, `Artists`, `Genres`, `Library` (+229 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1649 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **47 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `App` connect `App` to `app.rs`, `Message`, `lyrics.rs`, `Element`, `theme.rs`, `Screen`, `Tab`, `tray.rs`, `PendingClose`, `diagnostics.rs`, `library/mod.rs`, `Track`, `Db`, `engine.rs`, `Library`, `settings.rs`, `track_table`?**
-  _High betweenness centrality (0.023) - this node is a cross-community bridge._
+- **Why does `Library` connect `Library` to `app.rs`, `path`, `library_scan.rs`, `db.rs`, `App`, `library/mod.rs`, `LibraryEvent`, `engine.rs`, `DbCommand`?**
+  _High betweenness centrality (0.022) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `Message` (e.g. with `Event` and `ThemeChoice`) actually correct?**
   _`Message` has 2 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `Off`, `One`, `All` to the rest of the system?**
+- **What connects `All`, `Albums`, `Artists` to the rest of the system?**
   _234 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
   _Cohesion score 0.043478260869565216 - nodes in this community are weakly interconnected._
-- **Why does `Key` connect `Key` to `app.rs`, `Message`, `Element`, `theme.rs`, `tray.rs`, `i18n.rs`?**
-  _High betweenness centrality (0.023) - this node is a cross-community bridge._
+- **Why does `App` connect `App` to `HeadlessProgram`, `Journal`, `app.rs`, `Message`, `lyrics.rs`, `Element`, `theme.rs`, `Screen`, `Tab`, `tray.rs`, `PendingClose`, `Track`, `library/mod.rs`, `settings.rs`, `Db`, `engine.rs`, `Library`, `track_table`?**
+  _High betweenness centrality (0.021) - this node is a cross-community bridge._
 - **Are the 4 inferred relationships involving `App` (e.g. with `BackgroundSpec` and `ThemeChoice`) actually correct?**
   _`App` has 4 INFERRED edges - model-reasoned connections that need verification._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**

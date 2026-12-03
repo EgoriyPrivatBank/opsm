@@ -210,7 +210,7 @@
   "208": "Tasks",
   "209": "settings.rs",
   "210": "library/mod.rs",
-  "211": "Player",
+  "211": "FadeResume",
   "212": "ADDED Requirements",
   "213": "Id",
   "214": "audio_probe.rs",
@@ -252,5 +252,11 @@
   "250": "Sender",
   "251": "Requirement: Shuffle Does Not Repeat The Previous Track",
   "252": "AtomicBool",
-  "253": "JoinHandle"
+  "253": "JoinHandle",
+  "254": "game_mode.rs",
+  "255": "super",
+  "256": "HeadlessProgram",
+  "257": "Journal",
+  "258": "Requirement: Sidebar Side Applies To Every Screen",
+  "259": "Receiver"
 }
