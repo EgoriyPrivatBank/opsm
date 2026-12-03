@@ -3,6 +3,7 @@
 use std::env;
 use std::path::PathBuf;
 
+use crossbeam_channel::Receiver;
 use opsm::audio::source::SUPPORTED_EXTENSIONS;
 use opsm::system::single_instance::{self, Role};
 
@@ -21,38 +22,55 @@ fn main() -> iced::Result {
 
     match single_instance::claim() {
         Role::Secondary => {
-            // Another player is running: hand the files over and leave.
-            let forwarded = single_instance::forward(&files);
-            log::info!(
-                "single instance: {} file(s) forwarded = {forwarded}",
-                files.len()
-            );
-            Ok(())
+            if single_instance::forward(&files) {
+                log::info!("single instance: {} file(s) forwarded", files.len());
+                return Ok(());
+            }
+
+            // The owner disappeared between the check and the write.
+            log::warn!("single instance: forward failed, starting a new instance");
+
+            match single_instance::claim() {
+                Role::Primary(updates) => run_primary(updates, files),
+                Role::Secondary => Ok(()),
+            }
         }
-        Role::Primary(updates) => {
-            let startup = files
-                .iter()
-                .map(|path| path.to_string_lossy().into_owned())
-                .collect();
-            opsm::app::run(updates, startup)
-        }
+        Role::Primary(updates) => run_primary(updates, files),
     }
 }
 
-/// Audio files passed by the shell or the file manager.
+fn run_primary(updates: Receiver<Vec<String>>, files: Vec<PathBuf>) -> iced::Result {
+    let startup = files
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect();
+
+    opsm::app::run(updates, startup)
+}
+
+/// Audio files passed by the shell or the file manager, made absolute.
 fn file_args() -> Vec<PathBuf> {
+    let current = env::current_dir().ok();
+
     env::args_os()
         .skip(1)
-        .map(PathBuf::from)
-        .filter(|path| {
-            path.is_file()
-                && path
-                    .extension()
-                    .and_then(|extension| extension.to_str())
-                    .map(|extension| {
-                        SUPPORTED_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
-                    })
-                    .unwrap_or(false)
+        .filter_map(|argument| {
+            let path = PathBuf::from(argument);
+            let path = if path.is_absolute() {
+                path
+            } else {
+                current.as_ref()?.join(path)
+            };
+
+            let supported = path
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .map(|extension| {
+                    SUPPORTED_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
+                })
+                .unwrap_or(false);
+
+            (supported && path.is_file()).then_some(path)
         })
         .collect()
 }

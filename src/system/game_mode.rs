@@ -50,6 +50,7 @@ pub fn foreground() -> Option<Foreground> {
     use std::mem::{size_of, zeroed};
 
     use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
     use windows_sys::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
     };
@@ -57,7 +58,7 @@ pub fn foreground() -> Option<Foreground> {
         OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic,
+        GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsZoomed,
     };
 
     // SAFETY: plain Win32 calls with stack-owned structures.
@@ -97,13 +98,29 @@ pub fn foreground() -> Option<Foreground> {
         let mut monitor_info: MONITORINFO = zeroed();
         monitor_info.cbSize = size_of::<MONITORINFO>() as u32;
         let monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
-        let fullscreen = GetWindowRect(window, &mut window_rect) != 0
-            && GetMonitorInfoW(monitor, &mut monitor_info) != 0
-            && IsIconic(window) == 0
-            && window_rect.left <= monitor_info.rcMonitor.left
-            && window_rect.top <= monitor_info.rcMonitor.top
-            && window_rect.right >= monitor_info.rcMonitor.right
-            && window_rect.bottom >= monitor_info.rcMonitor.bottom;
+        GetWindowRect(window, &mut window_rect);
+        GetMonitorInfoW(monitor, &mut monitor_info);
+
+        // The visible frame, not the invisible resize border.
+        let mut frame: windows_sys::Win32::Foundation::RECT = zeroed();
+        let frame_result = DwmGetWindowAttribute(
+            window,
+            DWMWA_EXTENDED_FRAME_BOUNDS as u32,
+            &mut frame as *mut _ as *mut core::ffi::c_void,
+            size_of::<windows_sys::Win32::Foundation::RECT>() as u32,
+        );
+        let bounds = if frame_result == 0 {
+            frame
+        } else {
+            window_rect
+        };
+        let monitor = monitor_info.rcMonitor;
+        let fullscreen = IsIconic(window) == 0
+            && IsZoomed(window) == 0
+            && bounds.left.abs_diff(monitor.left) <= 2
+            && bounds.top.abs_diff(monitor.top) <= 2
+            && bounds.right.abs_diff(monitor.right) <= 2
+            && bounds.bottom.abs_diff(monitor.bottom) <= 2;
 
         Some(Foreground {
             process: name.to_owned(),
@@ -116,6 +133,37 @@ pub fn foreground() -> Option<Foreground> {
 #[cfg(not(windows))]
 pub fn foreground() -> Option<Foreground> {
     None
+}
+
+/// Linux fallback: a white-listed process counts without a fullscreen check.
+#[cfg(target_os = "linux")]
+pub fn running_whitelisted(white: &[String]) -> bool {
+    if white.is_empty() {
+        return false;
+    }
+
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return false;
+    };
+
+    entries
+        .flatten()
+        .filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok())
+        .any(|pid| {
+            std::fs::read_to_string(format!("/proc/{pid}/comm"))
+                .map(|name| {
+                    let name = name.trim();
+                    white
+                        .iter()
+                        .any(|entry| normalize(entry) == normalize(name))
+                })
+                .unwrap_or(false)
+        })
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn running_whitelisted(_white: &[String]) -> bool {
+    false
 }
 
 #[cfg(test)]

@@ -32,7 +32,6 @@ pub enum Command {
     /// Adds tracks to the end without touching the current one.
     Enqueue {
         tracks: Vec<QueueTrack>,
-        play: bool,
     },
     Play,
     Pause,
@@ -288,10 +287,16 @@ impl Audio {
 
                 self.start_current(Duration::ZERO, true);
             }
-            Command::Enqueue { tracks, play } => {
-                self.queue.append(tracks);
+            Command::Enqueue { tracks } => {
+                let first = self.queue.append(tracks);
 
-                if play && self.player.is_none() {
+                if self.player.is_none() {
+                    // Nothing is loaded (stopped or the queue just ended), so
+                    // the opened file starts instead of waiting at the end.
+                    if let Some(index) = first {
+                        self.queue.select(index);
+                    }
+
                     self.start_current(Duration::ZERO, true);
                 } else {
                     self.emit_state();
@@ -465,6 +470,10 @@ impl Audio {
             }
             Command::SetGameMode(game_mode) => {
                 self.background_paused.store(game_mode, Ordering::Relaxed);
+
+                if !game_mode && let Some(needed) = self.queue.current_needs_gain() {
+                    self.spawn_replay_analysis(&needed);
+                }
             }
             Command::SetReplayGain { path, gain, peak } => {
                 let factor = replay_factor(gain, Some(peak));
@@ -798,6 +807,12 @@ impl Audio {
     /// ReplayGain analysis runs at most once per path in this session; the
     /// database remembers finished results for later runs.
     fn spawn_replay_analysis(&mut self, path: &Path) {
+        // While game mode is on, a new decoder would only sit paused with an
+        // open file; the current track is started when the mode ends.
+        if self.background_paused.load(Ordering::Relaxed) {
+            return;
+        }
+
         let key = path.to_string_lossy().into_owned();
 
         if !self.analyzed.insert(key) {

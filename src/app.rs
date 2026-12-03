@@ -115,6 +115,7 @@ pub struct App {
     white_list_text: String,
     black_list_text: String,
     external: Arc<Mutex<Receiver<Vec<String>>>>,
+    notified_path: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -211,6 +212,7 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
     )));
 
     let onboarding = settings.folders.is_empty();
+    crate::system::notify::register();
     let white_list_text = settings.game_white_list.join(", ");
     let black_list_text = settings.game_black_list.join(", ");
     let tray = tray::spawn();
@@ -263,6 +265,7 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
         white_list_text,
         black_list_text,
         external,
+        notified_path: None,
     };
 
     if !startup.is_empty() {
@@ -299,6 +302,11 @@ fn window_settings() -> window::Settings {
 fn open_window() -> Task<Message> {
     let (_, open) = window::open(window_settings());
     open.map(Message::Opened)
+}
+
+/// Un-minimizes before focusing: winit ignores focus on a minimized window.
+fn focus_existing_window(id: window::Id) -> Task<Message> {
+    Task::batch([window::minimize(id, false), window::gain_focus(id)])
 }
 
 fn update(app: &mut App, message: Message) -> Task<Message> {
@@ -341,7 +349,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                     TrayCommand::Show => {
                         log::info!("tray: show window");
                         return match app.window {
-                            Some(id) => window::gain_focus(id),
+                            Some(id) => focus_existing_window(id),
                             None => open_window(),
                         };
                     }
@@ -364,7 +372,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
 
                 // A second launch brings the running window to the front.
                 return match app.window {
-                    Some(id) => window::gain_focus(id),
+                    Some(id) => focus_existing_window(id),
                     None => open_window(),
                 };
             }
@@ -863,7 +871,7 @@ impl App {
     }
 
     /// Track-change notification: off by default and never during game mode.
-    fn show_notification(&self) {
+    fn show_notification(&mut self) {
         if !self.settings.notifications || self.game_mode {
             return;
         }
@@ -871,6 +879,11 @@ impl App {
         let Some(track) = &self.current else {
             return;
         };
+
+        // Repeat one is not a track change.
+        if self.notified_path.as_deref() == Some(track.path.as_str()) {
+            return;
+        }
 
         let cover = track
             .cover_ref
@@ -882,9 +895,14 @@ impl App {
         } else {
             track.artist.as_str()
         };
+        let shown_title = track.title.clone();
+        let path = track.path.clone();
 
-        match crate::system::notify::show(&track.title, artist, cover) {
-            Ok(()) => log::info!("notification: shown for {}", track.title),
+        match crate::system::notify::show(&shown_title, artist, cover) {
+            Ok(()) => {
+                log::info!("notification: shown for {shown_title}");
+                self.notified_path = Some(path);
+            }
             Err(error) => log::warn!("notification: {error}"),
         }
     }
@@ -904,7 +922,7 @@ impl App {
                 &self.settings.game_white_list,
                 &self.settings.game_black_list,
             )
-        });
+        }) || game_mode::running_whitelisted(&self.settings.game_white_list);
 
         if detected != self.game_detected {
             self.game_detected = detected;
@@ -1002,11 +1020,9 @@ impl App {
             return;
         }
 
-        let play = self.current.is_none();
         let queue_tracks = tracks.iter().map(to_queue_track).collect();
         self.send(Command::Enqueue {
             tracks: queue_tracks,
-            play,
         });
         self.queue.extend(tracks);
     }
@@ -1157,40 +1173,42 @@ impl App {
     }
 
     fn drain_events(&mut self) {
+        let mut audio_events = Vec::new();
+
         if let Some(engine) = &self.engine {
             while let Ok(event) = engine.events().try_recv() {
-                match event {
-                    AudioEvent::State(state) => self.playback = Some(state),
-                    AudioEvent::TrackChanged { path, .. } => {
-                        let path = path.to_string_lossy().into_owned();
-                        let found = self.find_track(&path).cloned();
-                        self.current = found;
-                        self.update_tray_title();
-                        self.show_notification();
-                    }
-                    AudioEvent::Played { path, completed } => {
-                        if let Some(library) = &self.library {
-                            library.apply_play_event(
-                                path.to_string_lossy().into_owned(),
-                                if completed {
-                                    PlayEvent::Finish
-                                } else {
-                                    PlayEvent::Skip
-                                },
-                            );
-                        }
-                    }
-                    AudioEvent::ReplayGain { path, gain, peak } => {
-                        if let Some(library) = &self.library {
-                            library.set_replay_gain(
-                                path.to_string_lossy().into_owned(),
-                                gain,
-                                peak,
-                            );
-                        }
-                    }
-                    AudioEvent::Error(error) => self.error = Some(error),
+                audio_events.push(event);
+            }
+        }
+
+        for event in audio_events {
+            match event {
+                AudioEvent::State(state) => self.playback = Some(state),
+                AudioEvent::TrackChanged { path, .. } => {
+                    let path = path.to_string_lossy().into_owned();
+                    let found = self.find_track(&path).cloned();
+                    self.current = found;
+                    self.update_tray_title();
+                    self.show_notification();
                 }
+                AudioEvent::Played { path, completed } => {
+                    if let Some(library) = &self.library {
+                        library.apply_play_event(
+                            path.to_string_lossy().into_owned(),
+                            if completed {
+                                PlayEvent::Finish
+                            } else {
+                                PlayEvent::Skip
+                            },
+                        );
+                    }
+                }
+                AudioEvent::ReplayGain { path, gain, peak } => {
+                    if let Some(library) = &self.library {
+                        library.set_replay_gain(path.to_string_lossy().into_owned(), gain, peak);
+                    }
+                }
+                AudioEvent::Error(error) => self.error = Some(error),
             }
         }
 

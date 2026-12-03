@@ -70,10 +70,11 @@ impl Queue {
         }
     }
 
-    /// Adds tracks to the end; an empty queue starts at the first added one.
-    pub fn append(&mut self, tracks: Vec<QueueTrack>) {
+    /// Adds tracks to the end and returns the first new index. An empty queue
+    /// starts at that index.
+    pub fn append(&mut self, tracks: Vec<QueueTrack>) -> Option<usize> {
         if tracks.is_empty() {
-            return;
+            return None;
         }
 
         let first_new = self.tracks.len();
@@ -85,6 +86,23 @@ impl Queue {
             self.current = Some(first_new);
             self.visited[first_new] = true;
             self.history = vec![first_new];
+        }
+
+        Some(first_new)
+    }
+
+    /// Selects a track by index, used when a fresh queue starts playing.
+    pub fn select(&mut self, index: usize) {
+        if index >= self.tracks.len() {
+            return;
+        }
+
+        self.visited.resize(self.tracks.len(), false);
+        self.current = Some(index);
+        self.visited[index] = true;
+
+        if self.shuffle {
+            self.history.push(index);
         }
     }
 
@@ -320,6 +338,20 @@ mod tests {
 
         assert_eq!(queue.current_index(), Some(0));
         assert_eq!(queue.current_path(), Some(Path::new("track0.mp3")));
+    }
+
+    #[test]
+    fn append_after_the_queue_ended_can_start_the_new_track() {
+        let mut queue = Queue::new();
+        queue.set_tracks(tracks(1), 0);
+        assert_eq!(queue.next(false), None);
+
+        assert_eq!(
+            queue.append(vec![QueueTrack::new(PathBuf::from("opened.mp3"))]),
+            Some(1)
+        );
+        queue.select(1);
+        assert_eq!(queue.current_path(), Some(Path::new("opened.mp3")));
     }
 
     #[test]

@@ -8,7 +8,27 @@ use std::thread;
 use crossbeam_channel::{Receiver, unbounded};
 use interprocess::local_socket::{GenericNamespaced, ListenerOptions, Stream, prelude::*};
 
-const NAME: &str = "opsm.single-instance";
+const NAME_PREFIX: &str = "opsm.single-instance";
+
+/// Named pipes are machine-wide, so the user name keeps two Windows accounts
+/// from fighting over one socket.
+fn socket_name() -> String {
+    let user = std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .unwrap_or_else(|_| String::from("local"));
+    let user: String = user
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || character == '_' || character == '-' {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect();
+
+    format!("{NAME_PREFIX}-{user}")
+}
 
 /// Result of the startup claim: either this process owns the socket and
 /// receives forwarded paths, or another instance is already running.
@@ -28,7 +48,7 @@ pub fn claim() -> Role {
         thread::sleep(std::time::Duration::from_millis(60));
     }
 
-    let Ok(name) = NAME.to_ns_name::<GenericNamespaced>() else {
+    let Ok(name) = socket_name().to_ns_name::<GenericNamespaced>() else {
         return Role::Primary(dead_channel());
     };
 
@@ -61,7 +81,7 @@ pub fn claim() -> Role {
 
 /// Sends the paths to the instance owning the socket.
 pub fn forward(paths: &[PathBuf]) -> bool {
-    let Ok(name) = NAME.to_ns_name::<GenericNamespaced>() else {
+    let Ok(name) = socket_name().to_ns_name::<GenericNamespaced>() else {
         return false;
     };
     let Ok(mut stream) = Stream::connect(name) else {
@@ -95,7 +115,7 @@ fn dead_channel() -> Receiver<Vec<String>> {
 }
 
 fn can_connect() -> bool {
-    let Ok(name) = NAME.to_ns_name::<GenericNamespaced>() else {
+    let Ok(name) = socket_name().to_ns_name::<GenericNamespaced>() else {
         return false;
     };
 
@@ -128,5 +148,23 @@ mod tests {
     fn empty_message_keeps_no_paths() {
         assert!(parse_paths("").is_empty());
         assert!(parse_paths("\n \n").is_empty());
+    }
+
+    #[test]
+    fn forwarding_reaches_the_listener() {
+        let Role::Primary(receiver) = claim() else {
+            // A running player owns the socket on this machine.
+            return;
+        };
+
+        let path = PathBuf::from(r"C:\Music\Forwarded.mp3");
+        let sender = std::thread::spawn(move || forward(&[path]));
+
+        let received = receiver
+            .recv_timeout(std::time::Duration::from_secs(3))
+            .expect("forwarded paths reach the listener");
+
+        assert!(sender.join().expect("forward thread"));
+        assert_eq!(received, vec![r"C:\Music\Forwarded.mp3"]);
     }
 }

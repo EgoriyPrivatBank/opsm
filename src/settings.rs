@@ -27,10 +27,8 @@ pub struct Settings {
     /// Minimizing the window sends the player to the tray by default.
     pub tray_on_minimize: bool,
     /// Programs that always switch the player into game mode.
-    #[serde(default)]
     pub game_white_list: Vec<String>,
     /// Programs that never switch the player into game mode.
-    #[serde(default)]
     pub game_black_list: Vec<String>,
     /// Track-change notifications; off by default.
     pub notifications: bool,

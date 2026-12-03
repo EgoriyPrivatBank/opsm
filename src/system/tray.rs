@@ -115,7 +115,6 @@ fn run(
     }
 
     let thread_id = unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() };
-    let _ = id_sender.send(thread_id);
 
     let menu = Menu::new();
     let play_pause = MenuItem::new("Играть / Пауза", true, None);
@@ -204,6 +203,22 @@ fn run(
         }
     };
 
+    // The shell registers the icon asynchronously; give it a moment, but do
+    // not treat a slow shell as a hard failure (tray-icon re-adds it later).
+    let mut waited = 0;
+
+    while tray.rect().is_none() && waited < 100 {
+        thread::sleep(std::time::Duration::from_millis(10));
+        waited += 1;
+    }
+
+    if tray.rect().is_none() {
+        log::warn!("tray: shell has not registered the icon yet");
+    }
+
+    // The handle is only reported once the icon exists.
+    let _ = id_sender.send(thread_id);
+
     log::info!("tray: icon is shown, menu is ready");
 
     pump_messages(&title, &title_item, &tray);
@@ -234,10 +249,12 @@ fn pump_messages(
             }
 
             if message.message == WM_TRAY_UPDATE {
-                if let Ok(current) = title.lock() {
+                let current = title.lock().map(|title| title.clone()).unwrap_or_default();
+
+                if !current.is_empty() {
                     log::info!("tray: title {current}");
-                    title_item.set_text(current.as_str());
-                    let tooltip = if current.as_str() == "—" {
+                    title_item.set_text(&current);
+                    let tooltip = if current == "—" {
                         String::from("OPSM")
                     } else {
                         format!("OPSM — {current}")
@@ -259,9 +276,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tray_spawn_returns_a_handle() {
-        // The real icon needs a desktop session; a missing one is reported as
-        // `None`, and the player must keep working.
+    fn tray_spawn_never_panics_without_a_desktop() {
         drop(spawn());
     }
 }

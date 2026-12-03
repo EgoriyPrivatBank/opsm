@@ -29,8 +29,8 @@
 
 ## 5. Проверка
 
-- [ ] 5.1 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo build --release`. Проверка: коды 0.
-- [ ] 5.2 Ревью `ponytail-review`, замечания исправлены или записаны.
+- [x] 5.1 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo build --release`. Проверка: коды 0.
+- [x] 5.2 Ревью `ponytail-review`, замечания исправлены или записаны.
 
 ## Workflow follow-up
 
