@@ -1,0 +1,43 @@
+﻿name = "Светлая"
+
+[colors]
+window = "#F3F4F7"
+panel = "#FFFFFF"
+popup = "#FFFFFF"
+accent = "#6C4DE6"
+tab_active = "#C9BDF5"
+row_playing = "#EEE9FD"
+slider_track = "#D8DAE0"
+text = "#1B1D23"
+text_muted = "#6B7280"
+bar = "#E9EBF1"
+
+[background]
+type = "solid"
+image = ""
+dim = 0.0
+
+[panels]
+opacity = 0.92
+radius = 16
+border_width = 1.0
+border_opacity = 0.10
+gap = 24.0
+
+[layout]
+sidebar = "left"
+sidebar_mode = "full"
+now_playing_card = true
+equalizer = "docked"
+columns = ["title", "artist", "album", "duration"]
+density = "normal"
+
+[player_bar]
+height = 96.0
+play_button = "circle"
+progress = true
+
+[fonts]
+family = "Inter"
+size = 16.0
+title_size = 38

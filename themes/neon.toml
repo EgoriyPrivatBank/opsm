@@ -1,0 +1,43 @@
+﻿name = "Неон"
+
+[colors]
+window = "#05060A"
+panel = "#0A1220"
+popup = "#0E1830"
+accent = "#00E5FF"
+tab_active = "#007C99"
+row_playing = "#0B2633"
+slider_track = "#14202E"
+text = "#E6FBFF"
+text_muted = "#7FA6B5"
+bar = "#081018"
+
+[background]
+type = "solid"
+image = ""
+dim = 0.1
+
+[panels]
+opacity = 0.8
+radius = 20
+border_width = 1.0
+border_opacity = 0.10
+gap = 24.0
+
+[layout]
+sidebar = "left"
+sidebar_mode = "full"
+now_playing_card = true
+equalizer = "docked"
+columns = ["title", "artist", "album", "duration"]
+density = "normal"
+
+[player_bar]
+height = 96.0
+play_button = "circle"
+progress = true
+
+[fonts]
+family = "Inter"
+size = 16.0
+title_size = 40

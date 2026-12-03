@@ -32,6 +32,8 @@ pub struct Settings {
     pub game_black_list: Vec<String>,
     /// Track-change notifications; off by default.
     pub notifications: bool,
+    /// File stem of the selected theme.
+    pub theme: String,
 }
 
 /// Splits a comma-separated list of process names typed in the settings.
@@ -59,6 +61,7 @@ impl Default for Settings {
             game_white_list: Vec::new(),
             game_black_list: Vec::new(),
             notifications: false,
+            theme: String::from("violet-night"),
         }
     }
 }

@@ -1,0 +1,43 @@
+﻿name = "AMOLED"
+
+[colors]
+window = "#000000"
+panel = "#0A0A0A"
+popup = "#111111"
+accent = "#B06CFF"
+tab_active = "#5A2E8C"
+row_playing = "#1A1030"
+slider_track = "#1C1C1C"
+text = "#F5F5F5"
+text_muted = "#9A9A9A"
+bar = "#060606"
+
+[background]
+type = "solid"
+image = ""
+dim = 0.0
+
+[panels]
+opacity = 0.9
+radius = 14
+border_width = 1.0
+border_opacity = 0.10
+gap = 24.0
+
+[layout]
+sidebar = "left"
+sidebar_mode = "full"
+now_playing_card = true
+equalizer = "docked"
+columns = ["title", "artist", "album", "duration"]
+density = "normal"
+
+[player_bar]
+height = 96.0
+play_button = "circle"
+progress = true
+
+[fonts]
+family = "Inter"
+size = 16.0
+title_size = 38

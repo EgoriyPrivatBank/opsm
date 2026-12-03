@@ -1,0 +1,43 @@
+﻿name = "Минимализм"
+
+[colors]
+window = "#111111"
+panel = "#1A1A1A"
+popup = "#202020"
+accent = "#D0D0D0"
+tab_active = "#444444"
+row_playing = "#262626"
+slider_track = "#2A2A2A"
+text = "#F0F0F0"
+text_muted = "#888888"
+bar = "#151515"
+
+[background]
+type = "solid"
+image = ""
+dim = 0.0
+
+[panels]
+opacity = 1.0
+radius = 6
+border_width = 1.0
+border_opacity = 0.10
+gap = 24.0
+
+[layout]
+sidebar = "left"
+sidebar_mode = "full"
+now_playing_card = true
+equalizer = "docked"
+columns = ["title", "artist", "album", "duration"]
+density = "normal"
+
+[player_bar]
+height = 96.0
+play_button = "circle"
+progress = true
+
+[fonts]
+family = "Inter"
+size = 16.0
+title_size = 36

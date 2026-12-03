@@ -1,0 +1,43 @@
+﻿name = "Тёплая (ретро)"
+
+[colors]
+window = "#1A120B"
+panel = "#241A12"
+popup = "#2E2116"
+accent = "#E8A15C"
+tab_active = "#A05E2E"
+row_playing = "#3A2416"
+slider_track = "#2A1E14"
+text = "#F5E9DC"
+text_muted = "#B8A08A"
+bar = "#1E150D"
+
+[background]
+type = "solid"
+image = ""
+dim = 0.1
+
+[panels]
+opacity = 0.88
+radius = 12
+border_width = 1.0
+border_opacity = 0.10
+gap = 24.0
+
+[layout]
+sidebar = "left"
+sidebar_mode = "full"
+now_playing_card = true
+equalizer = "docked"
+columns = ["title", "artist", "album", "duration"]
+density = "normal"
+
+[player_bar]
+height = 96.0
+play_button = "circle"
+progress = true
+
+[fonts]
+family = "Inter"
+size = 16.0
+title_size = 38

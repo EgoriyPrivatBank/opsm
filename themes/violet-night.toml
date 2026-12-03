@@ -1,0 +1,43 @@
+﻿name = "Фиолетовая ночь"
+
+[colors]
+window = "#07030D"
+panel = "#151022"
+popup = "#1C1627"
+accent = "#9453F5"
+tab_active = "#5D30AF"
+row_playing = "#261748"
+slider_track = "#241F30"
+text = "#F2EFF8"
+text_muted = "#A39DB5"
+bar = "#12101A"
+
+[background]
+type = "image"
+image = "violet-night.jpg"
+dim = 0.2
+
+[panels]
+opacity = 0.86
+radius = 18
+border_width = 1.0
+border_opacity = 0.10
+gap = 24.0
+
+[layout]
+sidebar = "left"
+sidebar_mode = "full"
+now_playing_card = true
+equalizer = "docked"
+columns = ["title", "artist", "album", "duration"]
+density = "normal"
+
+[player_bar]
+height = 96.0
+play_button = "circle"
+progress = true
+
+[fonts]
+family = "Inter"
+size = 16.0
+title_size = 40

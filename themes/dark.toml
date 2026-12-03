@@ -1,0 +1,43 @@
+﻿name = "Тёмная"
+
+[colors]
+window = "#0F1115"
+panel = "#181B22"
+popup = "#20242E"
+accent = "#6C8CFF"
+tab_active = "#3A4C8F"
+row_playing = "#1D2740"
+slider_track = "#2A2F3A"
+text = "#E8EAF0"
+text_muted = "#9AA1AE"
+bar = "#14171D"
+
+[background]
+type = "solid"
+image = ""
+dim = 0.0
+
+[panels]
+opacity = 0.85
+radius = 16
+border_width = 1.0
+border_opacity = 0.10
+gap = 24.0
+
+[layout]
+sidebar = "left"
+sidebar_mode = "full"
+now_playing_card = true
+equalizer = "docked"
+columns = ["title", "artist", "album", "duration"]
+density = "normal"
+
+[player_bar]
+height = 96.0
+play_button = "circle"
+progress = true
+
+[fonts]
+family = "Inter"
+size = 16.0
+title_size = 38

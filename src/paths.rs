@@ -45,6 +45,10 @@ pub fn covers_dir() -> PathBuf {
     data_dir().join("covers")
 }
 
+pub fn themes_dir() -> PathBuf {
+    data_dir().join("themes")
+}
+
 pub fn ensure_directory(path: &Path) -> Result<(), String> {
     std::fs::create_dir_all(path).map_err(|error| format!("{}: {error}", path.display()))
 }

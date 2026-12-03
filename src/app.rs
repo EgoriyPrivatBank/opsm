@@ -116,6 +116,8 @@ pub struct App {
     black_list_text: String,
     external: Arc<Mutex<Receiver<Vec<String>>>>,
     notified_path: Option<String>,
+    theme_choices: Vec<theme::ThemeChoice>,
+    theme_choice: Option<theme::ThemeChoice>,
 }
 
 #[derive(Debug, Clone)]
@@ -171,6 +173,8 @@ pub enum Message {
     WhiteListChanged(String),
     BlackListChanged(String),
     ToggleNotifications,
+    ThemeSelected(theme::ThemeChoice),
+    ReloadTheme,
     ToggleEq,
     ToggleMute,
     DismissError,
@@ -188,8 +192,22 @@ pub enum Message {
 fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (App, Task<Message>) {
     let settings = settings::load();
     let lang = Lang::from_code(&settings.language);
-    let palette = theme::violet_night();
+
+    let themes_dir = paths::themes_dir();
+    theme::ensure_builtin_themes(&themes_dir);
+    let theme_choices = theme::load_choices(&themes_dir);
+    let (palette, theme_problem) = match theme::load_theme(&themes_dir, &settings.theme) {
+        Ok(file) => match Palette::from_theme(&file) {
+            Ok(palette) => (palette, None),
+            Err(error) => (theme::fallback_palette(), Some(error)),
+        },
+        Err(error) => (theme::fallback_palette(), Some(error)),
+    };
     let theme = theme::iced_theme(&palette);
+    let theme_choice = theme_choices
+        .iter()
+        .find(|choice| choice.id == settings.theme)
+        .cloned();
 
     let library = match Library::open(&paths::database_path(), &paths::covers_dir()) {
         Ok(library) => Some(library),
@@ -266,7 +284,13 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
         black_list_text,
         external,
         notified_path: None,
+        theme_choices,
+        theme_choice,
     };
+
+    if let Some(problem) = theme_problem {
+        app.error = Some(problem);
+    }
 
     if !startup.is_empty() {
         app.append_paths(startup);
@@ -783,6 +807,26 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             settings::save(&app.settings);
             Task::none()
         }
+        Message::ThemeSelected(choice) => {
+            if let Err(error) = app.apply_theme(&choice.id) {
+                app.palette = theme::fallback_palette();
+                app.theme = theme::iced_theme(&app.palette);
+                app.theme_choice = app
+                    .theme_choices
+                    .iter()
+                    .find(|choice| choice.id == "violet-night")
+                    .cloned();
+                app.error = Some(error);
+            } else {
+                app.error = None;
+            }
+            Task::none()
+        }
+        Message::ReloadTheme => {
+            log::info!("theme: reload requested");
+            app.reload_theme();
+            Task::none()
+        }
         Message::ToggleEq => {
             app.eq_open = !app.eq_open;
             Task::none()
@@ -854,6 +898,45 @@ impl App {
     fn send(&self, command: Command) {
         if let Some(engine) = &self.engine {
             engine.send(command);
+        }
+    }
+
+    fn apply_theme(&mut self, id: &str) -> Result<(), String> {
+        let directory = paths::themes_dir();
+        let file = theme::load_theme(&directory, id)?;
+        let palette = Palette::from_theme(&file)?;
+        log::info!("theme: applied {id}");
+
+        self.palette = palette;
+        self.theme = theme::iced_theme(&self.palette);
+        self.settings.theme = id.to_owned();
+        settings::save(&self.settings);
+        self.theme_choices = theme::load_choices(&directory);
+        self.theme_choice = self
+            .theme_choices
+            .iter()
+            .find(|choice| choice.id == id)
+            .cloned();
+
+        Ok(())
+    }
+
+    /// Re-reads the folder; a broken current theme falls back to violet.
+    fn reload_theme(&mut self) {
+        let directory = paths::themes_dir();
+        theme::ensure_builtin_themes(&directory);
+        self.theme_choices = theme::load_choices(&directory);
+        let id = self.settings.theme.clone();
+
+        if let Err(error) = self.apply_theme(&id) {
+            self.palette = theme::fallback_palette();
+            self.theme = theme::iced_theme(&self.palette);
+            self.theme_choice = self
+                .theme_choices
+                .iter()
+                .find(|choice| choice.id == "violet-night")
+                .cloned();
+            self.error = Some(error);
         }
     }
 
@@ -2649,10 +2732,27 @@ fn settings_view(app: &App) -> Element<'_, Message> {
         );
     }
 
-    container(
+    container(scrollable(
         column![
             text(app.t(Key::Settings)).size(32),
             language,
+            row![
+                pick_list(
+                    app.theme_choices.as_slice(),
+                    app.theme_choice.clone(),
+                    Message::ThemeSelected,
+                )
+                .placeholder(app.t(Key::Theme))
+                .padding(6)
+                .text_size(13)
+                .width(Length::Fixed(220.0)),
+                button(text(app.t(Key::ReloadTheme)))
+                    .on_press(Message::ReloadTheme)
+                    .padding([8, 16])
+                    .style(theme::ghost_button(&app.palette)),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
             hotkeys,
             crossfade,
             tray,
@@ -2665,12 +2765,9 @@ fn settings_view(app: &App) -> Element<'_, Message> {
             text(app.t(Key::SettingsHint))
                 .size(12)
                 .color(app.palette.muted),
-            button(text(app.t(Key::Theme)))
-                .padding([8, 16])
-                .style(theme::ghost_button(&app.palette)),
         ]
         .spacing(16),
-    )
+    ))
     .width(Fill)
     .height(Fill)
     .padding(24)

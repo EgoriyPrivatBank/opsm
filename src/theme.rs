@@ -1,5 +1,9 @@
 //! Visual theme: colours and widget styles of the built-in «Violet Night».
 
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
 use iced::widget::{button, container, text_input};
 use iced::{Background, Border, Color, Shadow, Vector};
 
@@ -15,6 +19,11 @@ pub struct Palette {
     pub text: Color,
     pub muted: Color,
     pub border: Color,
+    pub bar: Color,
+    pub panel_opacity: f32,
+    pub radius: f32,
+    pub border_width: f32,
+    pub border_opacity: f32,
 }
 
 pub fn violet_night() -> Palette {
@@ -29,6 +38,11 @@ pub fn violet_night() -> Palette {
         text: rgb(0xF2, 0xEF, 0xF8),
         muted: rgb(0xA3, 0x9D, 0xB5),
         border: Color::from_rgba(1.0, 1.0, 1.0, 0.10),
+        bar: rgb(0x12, 0x10, 0x1A),
+        panel_opacity: 0.86,
+        radius: 18.0,
+        border_width: 1.0,
+        border_opacity: 0.10,
     }
 }
 
@@ -50,11 +64,14 @@ pub fn panel(palette: &Palette) -> impl Fn(&iced::Theme) -> container::Style {
     let palette = *palette;
 
     move |_| container::Style {
-        background: Some(Background::Color(with_alpha(palette.panel, 0.86))),
+        background: Some(Background::Color(with_alpha(
+            palette.panel,
+            palette.panel_opacity,
+        ))),
         border: Border {
             color: palette.border,
-            width: 1.0,
-            radius: 18.0.into(),
+            width: palette.border_width,
+            radius: palette.radius.into(),
         },
         shadow: Shadow {
             color: Color::from_rgba(0.0, 0.0, 0.0, 0.45),
@@ -69,11 +86,11 @@ pub fn bar(palette: &Palette) -> impl Fn(&iced::Theme) -> container::Style {
     let palette = *palette;
 
     move |_| container::Style {
-        background: Some(Background::Color(rgb(0x12, 0x10, 0x1A))),
+        background: Some(Background::Color(palette.bar)),
         border: Border {
             color: palette.border,
-            width: 1.0,
-            radius: 18.0.into(),
+            width: palette.border_width,
+            radius: palette.radius.into(),
         },
         ..container::Style::default()
     }
@@ -185,6 +202,314 @@ fn rgb(red: u8, green: u8, blue: u8) -> Color {
     Color::from_rgb8(red, green, blue)
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ThemeFile {
+    pub name: String,
+    pub colors: ThemeColors,
+    pub background: ThemeBackground,
+    pub panels: ThemePanels,
+    pub layout: ThemeLayout,
+    pub player_bar: ThemePlayerBar,
+    pub fonts: ThemeFonts,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ThemeColors {
+    pub window: String,
+    pub panel: String,
+    pub popup: String,
+    pub accent: String,
+    pub tab_active: String,
+    pub row_playing: String,
+    pub slider_track: String,
+    pub text: String,
+    pub text_muted: String,
+    /// Optional; falls back to `panel`.
+    pub bar: String,
+}
+
+impl Default for ThemeColors {
+    fn default() -> Self {
+        Self {
+            window: String::from("#07030D"),
+            panel: String::from("#151022"),
+            popup: String::from("#1C1627"),
+            accent: String::from("#9453F5"),
+            tab_active: String::from("#5D30AF"),
+            row_playing: String::from("#261748"),
+            slider_track: String::from("#241F30"),
+            text: String::from("#F2EFF8"),
+            text_muted: String::from("#A39DB5"),
+            bar: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ThemeBackground {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub image: String,
+    pub dim: f32,
+    pub mode: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ThemePanels {
+    pub opacity: f32,
+    pub radius: f32,
+    pub border_width: f32,
+    pub border_opacity: f32,
+    pub gap: f32,
+}
+
+impl Default for ThemePanels {
+    fn default() -> Self {
+        Self {
+            opacity: 0.86,
+            radius: 18.0,
+            border_width: 1.0,
+            border_opacity: 0.10,
+            gap: 24.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ThemeLayout {
+    pub sidebar: String,
+    pub sidebar_mode: String,
+    pub now_playing_card: bool,
+    pub equalizer: String,
+    pub columns: Vec<String>,
+    pub density: String,
+}
+
+impl Default for ThemeLayout {
+    fn default() -> Self {
+        Self {
+            sidebar: String::from("left"),
+            sidebar_mode: String::from("full"),
+            now_playing_card: true,
+            equalizer: String::from("docked"),
+            columns: vec![
+                String::from("title"),
+                String::from("artist"),
+                String::from("album"),
+                String::from("duration"),
+            ],
+            density: String::from("normal"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ThemePlayerBar {
+    pub height: f32,
+    pub play_button: String,
+    pub progress: bool,
+}
+
+impl Default for ThemePlayerBar {
+    fn default() -> Self {
+        Self {
+            height: 96.0,
+            play_button: String::from("circle"),
+            progress: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ThemeFonts {
+    pub family: String,
+    pub size: f32,
+    pub title_size: f32,
+}
+
+impl Default for ThemeFonts {
+    fn default() -> Self {
+        Self {
+            family: String::from("Inter"),
+            size: 16.0,
+            title_size: 40.0,
+        }
+    }
+}
+
+impl Default for ThemeFile {
+    fn default() -> Self {
+        Self {
+            name: String::from("Фиолетовая ночь"),
+            colors: ThemeColors::default(),
+            background: ThemeBackground::default(),
+            panels: ThemePanels::default(),
+            layout: ThemeLayout::default(),
+            player_bar: ThemePlayerBar::default(),
+            fonts: ThemeFonts::default(),
+        }
+    }
+}
+
+impl Palette {
+    /// Applies the colours and panel shapes of a theme file.
+    pub fn from_theme(theme: &ThemeFile) -> Result<Self, String> {
+        let colors = &theme.colors;
+        let text = parse_color(&colors.text)?;
+        let bar = if colors.bar.trim().is_empty() {
+            &colors.panel
+        } else {
+            &colors.bar
+        };
+
+        Ok(Self {
+            window: parse_color(&colors.window).map_err(|error| format!("window: {error}"))?,
+            panel: parse_color(&colors.panel).map_err(|error| format!("panel: {error}"))?,
+            popup: parse_color(&colors.popup).map_err(|error| format!("popup: {error}"))?,
+            accent: parse_color(&colors.accent).map_err(|error| format!("accent: {error}"))?,
+            tab_active: parse_color(&colors.tab_active)
+                .map_err(|error| format!("tab_active: {error}"))?,
+            row_playing: parse_color(&colors.row_playing)
+                .map_err(|error| format!("row_playing: {error}"))?,
+            slider_track: parse_color(&colors.slider_track)
+                .map_err(|error| format!("slider_track: {error}"))?,
+            text,
+            muted: parse_color(&colors.text_muted)
+                .map_err(|error| format!("text_muted: {error}"))?,
+            border: with_alpha(text, theme.panels.border_opacity),
+            bar: parse_color(bar).map_err(|error| format!("bar: {error}"))?,
+            panel_opacity: theme.panels.opacity.clamp(0.0, 1.0),
+            radius: theme.panels.radius.max(0.0),
+            border_width: theme.panels.border_width.max(0.0),
+            border_opacity: theme.panels.border_opacity.clamp(0.0, 1.0),
+        })
+    }
+}
+
+/// Parses `#RRGGBB` or `#RRGGBBAA`.
+pub fn parse_color(value: &str) -> Result<Color, String> {
+    let hex = value
+        .trim()
+        .strip_prefix('#')
+        .ok_or_else(|| format!("цвет {value}: нужен формат #RRGGBB"))?;
+
+    let channel = |index: usize| {
+        u8::from_str_radix(&hex[index..index + 2], 16)
+            .map_err(|_| format!("цвет {value}: не число в #RRGGBB"))
+    };
+
+    match hex.len() {
+        6 => Ok(Color::from_rgb(
+            channel(0)? as f32 / 255.0,
+            channel(2)? as f32 / 255.0,
+            channel(4)? as f32 / 255.0,
+        )),
+        8 => Ok(Color::from_rgba(
+            channel(0)? as f32 / 255.0,
+            channel(2)? as f32 / 255.0,
+            channel(4)? as f32 / 255.0,
+            channel(6)? as f32 / 255.0,
+        )),
+        _ => Err(format!("цвет {value}: нужен #RRGGBB или #RRGGBBAA")),
+    }
+}
+
+/// Theme as shown in the settings list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThemeChoice {
+    pub id: String,
+    pub name: String,
+}
+
+impl std::fmt::Display for ThemeChoice {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.name)
+    }
+}
+
+const BUILTINS: [(&str, &str); 7] = [
+    ("violet-night", include_str!("../themes/violet-night.toml")),
+    ("dark", include_str!("../themes/dark.toml")),
+    ("light", include_str!("../themes/light.toml")),
+    ("amoled", include_str!("../themes/amoled.toml")),
+    ("neon", include_str!("../themes/neon.toml")),
+    ("warm", include_str!("../themes/warm.toml")),
+    ("minimal", include_str!("../themes/minimal.toml")),
+];
+
+/// Writes missing shipped themes, keeping files the user may have edited.
+pub fn ensure_builtin_themes(directory: &Path) {
+    if std::fs::create_dir_all(directory).is_err() {
+        return;
+    }
+
+    for (id, contents) in BUILTINS {
+        let file = directory.join(format!("{id}.toml"));
+
+        if !file.is_file() {
+            let _ = std::fs::write(file, contents);
+        }
+    }
+}
+
+/// All readable theme files, sorted by display name.
+pub fn load_choices(directory: &Path) -> Vec<ThemeChoice> {
+    let mut choices = Vec::new();
+
+    for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+        let path = entry.path();
+
+        if path.extension().and_then(|extension| extension.to_str()) != Some("toml") {
+            continue;
+        }
+
+        let Some(id) = path.file_stem().and_then(|stem| stem.to_str()) else {
+            continue;
+        };
+
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+
+        match toml::from_str::<ThemeFile>(&raw) {
+            Ok(theme) => choices.push(ThemeChoice {
+                id: id.to_owned(),
+                name: theme.name,
+            }),
+            Err(error) => log::warn!("theme {}: {error}", path.display()),
+        }
+    }
+
+    choices.sort_by(|left, right| left.name.cmp(&right.name));
+    choices
+}
+
+/// Reads one theme file; the error names the file and the broken line.
+pub fn load_theme(directory: &Path, id: &str) -> Result<ThemeFile, String> {
+    let file = directory.join(format!("{id}.toml"));
+    let raw =
+        std::fs::read_to_string(&file).map_err(|error| format!("{}: {error}", file.display()))?;
+
+    toml::from_str(&raw).map_err(|error| format!("{}: {error}", file.display()))
+}
+
+/// Built-in violet palette, used when the file is missing or broken.
+pub fn fallback_palette() -> Palette {
+    BUILTINS
+        .iter()
+        .find(|(id, _)| *id == "violet-night")
+        .and_then(|(_, contents)| toml::from_str::<ThemeFile>(contents).ok())
+        .and_then(|theme| Palette::from_theme(&theme).ok())
+        .unwrap_or_else(violet_night)
+}
+
 fn with_alpha(color: Color, alpha: f32) -> Color {
     Color { a: alpha, ..color }
 }
@@ -204,5 +529,66 @@ fn darken(color: Color, amount: f32) -> Color {
         g: (color.g - amount).max(0.0),
         b: (color.b - amount).max(0.0),
         ..color
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colours_parse_with_and_without_alpha() {
+        assert_eq!(parse_color("#FF0000").expect("red").r, 1.0);
+        assert_eq!(parse_color("#00FF0080").expect("green").a, 128.0 / 255.0);
+        assert!(parse_color("FF0000").is_err());
+        assert!(parse_color("#ZZ0000").is_err());
+        assert!(parse_color("#F00").is_err());
+    }
+
+    #[test]
+    fn every_shipped_theme_parses_and_gives_a_palette() {
+        for (id, contents) in BUILTINS {
+            let theme: ThemeFile =
+                toml::from_str(contents).unwrap_or_else(|error| panic!("{id}: {error}"));
+            Palette::from_theme(&theme).unwrap_or_else(|error| panic!("{id}: {error}"));
+            assert!(!theme.name.is_empty(), "{id} has no name");
+        }
+    }
+
+    #[test]
+    fn missing_fields_use_defaults() {
+        let theme: ThemeFile = toml::from_str("name = \"Только имя\"").expect("minimal theme");
+        assert_eq!(theme.panels.radius, 18.0);
+        assert_eq!(theme.layout.sidebar, "left");
+        assert_eq!(theme.colors.accent, "#9453F5");
+    }
+
+    #[test]
+    fn broken_theme_error_names_the_line() {
+        let error = toml::from_str::<ThemeFile>("name = 1\n[colors]\naccent = \"#FF\"")
+            .expect_err("broken theme");
+        let text = error.to_string();
+        assert!(text.contains("line"), "error was {text}");
+    }
+
+    #[test]
+    fn theme_palette_applies_panels_and_bar() {
+        let theme = ThemeFile {
+            colors: ThemeColors {
+                bar: String::from("#010203"),
+                ..ThemeColors::default()
+            },
+            panels: ThemePanels {
+                opacity: 0.5,
+                radius: 4.0,
+                ..ThemePanels::default()
+            },
+            ..ThemeFile::default()
+        };
+        let palette = Palette::from_theme(&theme).expect("palette");
+
+        assert_eq!(palette.panel_opacity, 0.5);
+        assert_eq!(palette.radius, 4.0);
+        assert_eq!(palette.bar.r, 1.0 / 255.0);
     }
 }
