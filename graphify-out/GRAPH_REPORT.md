@@ -1,17 +1,17 @@
 # Graph Report - music-player-rust  (2026-12-03)
 
 ## Corpus Check
-- 55 files · ~61,347 words
+- 68 files · ~66,765 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 3)
 
 ## Summary
-- 1438 nodes · 1621 edges · 130 communities (116 shown, 14 thin omitted)
-- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 11 edges (avg confidence: 0.85)
+- 1609 nodes · 1982 edges · 133 communities (118 shown, 15 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 20 edges (avg confidence: 0.73)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `232958c6`
+- Built from commit: `ed2708c5`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -36,7 +36,7 @@
 - Системный слой: проверка крейтов (Windows + Linux)
 - ADDED Requirements
 - Requirements
-- device.rs
+- db.rs
 - 10. Изменения 0.13 → 0.14, важные для плеера
 - 1. `tray-icon` 0.27.0
 - Queue
@@ -49,8 +49,8 @@
 - Requirements
 - ADDED Requirements
 - Requirements
+- Design — библиотека
 - engine.rs
-- Command
 - Design — архитектура OPSM
 - 1. `rodio` 0.23: устройство вывода, перечисление, выбор по имени, смена на ходу
 - 3. Два источника одновременно с независимой громкостью (кроссфейд)
@@ -61,8 +61,8 @@
 - 2. `single-instance` 0.3.3
 - 3. `notify-rust` 4.19.0
 - 4. `rusqlite` 0.43.0
-- audio_probe.rs
-- Audio
+- scan.rs
+- Proposal
 - Design — ядро звука
 - Proposal
 - ADDED Requirements
@@ -136,35 +136,37 @@
 - Requirement: Window Geometry And Responsive Layout
 - 2026-12-03-bootstrap-requirements/README.md
 - audio-core/README.md
+- Tasks
+- library-core/README.md
 
 ## God Nodes (most connected - your core abstractions)
-1. `Command` - 20 edges
-2. `Queue` - 20 edges
-3. `OpusSource` - 17 edges
-4. `Audio` - 17 edges
-5. `Rust audio stack для локального музыкального плеера (Windows + Linux)` - 15 edges
-6. `Источники` - 14 edges
-7. `Системный слой: проверка крейтов (Windows + Linux)` - 14 edges
-8. `iced 0.14.0 — проверенный API` - 14 edges
-9. `ADDED Requirements` - 13 edges
-10. `Requirements` - 13 edges
+1. `LibraryEvent` - 26 edges
+2. `Library` - 21 edges
+3. `Queue` - 20 edges
+4. `Command` - 20 edges
+5. `DbCommand` - 19 edges
+6. `OpusSource` - 17 edges
+7. `Audio` - 17 edges
+8. `Db` - 16 edges
+9. `Rust audio stack для локального музыкального плеера (Windows + Linux)` - 15 edges
+10. `run()` - 14 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Command` --references--> `Repeat`  [EXTRACTED]
-  src/audio/engine.rs → src/audio/queue.rs
-- `PlaybackState` --references--> `Repeat`  [EXTRACTED]
-  src/audio/engine.rs → src/audio/queue.rs
-- `print_event()` --references--> `Event`  [EXTRACTED]
-  src/bin/audio_probe.rs → src/audio/engine.rs
-- `Audio` --references--> `Queue`  [EXTRACTED]
-  src/audio/engine.rs → src/audio/queue.rs
-- `Probe` --references--> `Tray`  [EXTRACTED]
-  src/bin/probe.rs → src/system/tray.rs
+- `collect_tracks()` --references--> `Track`  [INFERRED]
+  tests/library_scan.rs → src/library/mod.rs
+- `Library` --references--> `CoverStore`  [INFERRED]
+  src/library/mod.rs → src/library/covers.rs
+- `wait_finished()` --references--> `LibraryEvent`  [EXTRACTED]
+  tests/library_scan.rs → src/library/mod.rs
+- `collect_tracks()` --references--> `Library`  [EXTRACTED]
+  tests/library_scan.rs → src/library/mod.rs
+- `wait_tracks()` --references--> `Track`  [INFERRED]
+  src/bin/library_probe.rs → src/library/mod.rs
 
 ## Import Cycles
 - None detected.
 
-## Communities (130 total, 14 thin omitted)
+## Communities (133 total, 15 thin omitted)
 
 ### Community 0 - "probe.rs"
 Cohesion: 0.07
@@ -246,9 +248,9 @@ Nodes (33): ADDED Requirements, Purpose, Requirement: Audio hot path, Requiremen
 Cohesion: 0.06
 Nodes (33): Purpose, Requirement: Audio hot path, Requirement: Interface frame rate cap, Requirement: Lazy cover loading, Requirement: Low priority for background tasks, Requirement: Performance measurement, Requirement: Redraw only on changes, Requirement: Release build (+25 more)
 
-### Community 20 - "device.rs"
-Cohesion: 0.32
-Nodes (4): find(), list(), open_default(), OutputDevice
+### Community 20 - "db.rs"
+Cohesion: 0.05
+Nodes (52): main(), wait_albums(), wait_artists(), wait_duplicates(), wait_for(), wait_genres(), wait_scan(), wait_tracks() (+44 more)
 
 ### Community 21 - "10. Изменения 0.13 → 0.14, важные для плеера"
 Cohesion: 0.29
@@ -298,13 +300,13 @@ Nodes (22): ADDED Requirements, Purpose, Requirement: Application Name OPSM, Req
 Cohesion: 0.09
 Nodes (22): distribution Specification, Purpose, Requirement: Application Name OPSM, Requirement: Installer Requires No Internet, Requirement: Linux Package, Requirement: No Network Access at Runtime, Requirement: Optimized Release Build, Requirement: Portable Folder Build (+14 more)
 
-### Community 33 - "engine.rs"
-Cohesion: 0.24
-Nodes (7): Engine, Event, Error, State, TrackChanged, PlaybackState, run()
+### Community 33 - "Design — библиотека"
+Cohesion: 0.22
+Nodes (8): Design — библиотека, Дубликаты, Потоки, Проверка, Ревью этапа 3 и исправления, Сканирование, Схема, Теги и обложки
 
-### Community 34 - "Command"
-Cohesion: 0.13
-Nodes (15): Command, Next, Pause, Play, Previous, Seek, SetMuted, SetQueue (+7 more)
+### Community 34 - "engine.rs"
+Cohesion: 0.06
+Nodes (33): default_name(), find(), list(), open_default(), OutputDevice, Audio, Command, Next (+25 more)
 
 ### Community 35 - "Design — архитектура OPSM"
 Cohesion: 0.15
@@ -346,9 +348,13 @@ Nodes (5): 3.1. Метаданные, 3.2. API: заголовок + текст 
 Cohesion: 0.40
 Nodes (5): 4.1. Метаданные, 4.2. `bundled` и C-компилятор, 4.3. Основной API, 4.4. Потокобезопасность, 4. `rusqlite` 0.43.0
 
-### Community 45 - "audio_probe.rs"
-Cohesion: 0.16
-Nodes (5): STATE_INTERVAL, collect(), file_name(), main(), print_event()
+### Community 45 - "scan.rs"
+Cohesion: 0.06
+Nodes (28): CoverStore, fingerprint(), SIDECAR_NAMES, DbCommand, Albums, Artists, Batch, BeginScan (+20 more)
+
+### Community 46 - "Proposal"
+Cohesion: 0.25
+Nodes (7): Capabilities, Impact, Modified Capabilities, New Capabilities, Proposal, What Changes, Why
 
 ### Community 47 - "Design — ядро звука"
 Cohesion: 0.18
@@ -467,8 +473,8 @@ Cohesion: 0.33
 Nodes (6): Requirement: Player Bar And Typography, Scenario: Вид кнопки play/pause, Scenario: Высота нижней панели, Scenario: Значки и логотип из темы, Scenario: Порядок кнопок, толщина ползунков и форма бегунка, Scenario: Шрифты интерфейса и текстов песен
 
 ### Community 81 - "Производительность OPSM"
-Cohesion: 0.33
-Nodes (5): Замеры этапа 1 (каркас, 2026-12-03), Замеры этапа 2 (ядро звука, 2026-12-03), Правила, которые нельзя нарушать при оптимизации, Производительность OPSM, Сборка
+Cohesion: 0.29
+Nodes (6): Замеры этапа 1 (каркас, 2026-12-03), Замеры этапа 2 (ядро звука, 2026-12-03), Замеры этапа 3 (библиотека, 2026-12-03), Правила, которые нельзя нарушать при оптимизации, Производительность OPSM, Сборка
 
 ### Community 82 - "Безопасность зависимостей (cargo audit)"
 Cohesion: 0.50
@@ -630,21 +636,25 @@ Nodes (4): Requirement: Track Table, Scenario: Подсветка играюще
 Cohesion: 0.50
 Nodes (4): Requirement: Window Geometry And Responsive Layout, Scenario: Возврат широкого окна, Scenario: Восстановление размера и положения, Scenario: Узкое окно
 
+### Community 130 - "Tasks"
+Cohesion: 0.33
+Nodes (5): 1. База, 2. Сканирование и теги, 3. Проверка, Tasks, Workflow follow-up
+
 ## Knowledge Gaps
-- **29 isolated node(s):** `SetQueue`, `Play`, `Pause`, `Toggle`, `Stop` (+24 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 940 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **14 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **52 isolated node(s):** `opsm`, `Title`, `Artist`, `Album`, `Genre` (+47 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1009 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **15 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Queue` connect `Queue` to `audio_probe.rs`, `Audio`?**
+- **Why does `DbCommand` connect `scan.rs` to `db.rs`?**
   _High betweenness centrality (0.004) - this node is a cross-community bridge._
-- **What connects `SetQueue`, `Play`, `Pause` to the rest of the system?**
-  _29 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **What connects `opsm`, `Title`, `Artist` to the rest of the system?**
+  _52 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `probe.rs` be split into smaller, more focused modules?**
-  _Cohesion score 0.06894049346879536 - nodes in this community are weakly interconnected._
-- **Why does `Command` connect `Command` to `engine.rs`, `audio_probe.rs`, `Audio`, `Queue`?**
+  _Cohesion score 0.06708595387840671 - nodes in this community are weakly interconnected._
+- **Why does `Tray` connect `tray.rs` to `probe.rs`, `engine.rs`?**
   _High betweenness centrality (0.003) - this node is a cross-community bridge._
 - **Should `ADDED Requirements` be split into smaller, more focused modules?**
   _Cohesion score 0.043478260869565216 - nodes in this community are weakly interconnected._

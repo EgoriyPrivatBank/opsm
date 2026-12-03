@@ -4,4 +4,6 @@
 
 pub mod app;
 pub mod audio;
+pub mod library;
+pub mod paths;
 pub mod system;
