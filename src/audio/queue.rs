@@ -34,7 +34,7 @@ impl QueueTrack {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Queue {
     tracks: Vec<QueueTrack>,
     current: Option<usize>,
@@ -145,6 +145,15 @@ impl Queue {
             track.replay_peak = Some(peak);
             track.replay_checked = true;
         }
+    }
+
+    /// Next track without advancing the queue, for opening a crossfade target
+    /// early. The real `next` repeats the same pick because it starts from the
+    /// same state.
+    pub fn peek_next(&mut self, auto_advance: bool) -> Option<PathBuf> {
+        let mut probe = self.clone();
+        probe.next(auto_advance)?;
+        probe.current_path().map(Path::to_path_buf)
     }
 
     pub fn next(&mut self, auto_advance: bool) -> Option<usize> {
@@ -271,6 +280,28 @@ mod tests {
         (0..count)
             .map(|index| QueueTrack::new(PathBuf::from(format!("track{index}.mp3"))))
             .collect()
+    }
+
+    #[test]
+    fn peek_next_does_not_advance_the_queue() {
+        let mut queue = Queue::new();
+        queue.set_tracks(tracks(3), 0);
+
+        assert_eq!(queue.peek_next(false), Some(PathBuf::from("track1.mp3")));
+        assert_eq!(queue.current_index(), Some(0));
+        assert_eq!(queue.next(false), Some(1));
+    }
+
+    #[test]
+    fn peek_matches_the_real_pick_in_shuffle() {
+        let mut queue = Queue::new();
+        queue.set_shuffle(true);
+        queue.set_repeat(Repeat::All);
+        queue.set_tracks(tracks(5), 2);
+
+        let peeked = queue.peek_next(false).expect("shuffle picks a track");
+        assert!(queue.next(false).is_some());
+        assert_eq!(queue.current_path(), Some(peeked.as_path()));
     }
 
     #[test]

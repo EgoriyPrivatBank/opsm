@@ -8,8 +8,10 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender};
+use rodio::source::Source;
 use rodio::{MixerDeviceSink, Player};
 
+use crate::audio::crossfade;
 use crate::audio::device;
 use crate::audio::equalizer::{EqSettings, EqShared, EqualizerSource};
 use crate::audio::queue::{Queue, QueueTrack, Repeat};
@@ -18,6 +20,7 @@ use crate::audio::visualizer::{BANDS as SPECTRUM_BANDS, Spectrum};
 use crate::smart::weights;
 
 const STATE_INTERVAL: Duration = Duration::from_millis(100);
+const DEFAULT_CROSSFADE: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone)]
 pub enum Command {
@@ -49,6 +52,7 @@ pub enum Command {
         enabled: bool,
         gains: [f32; 10],
     },
+    SetCrossfade(Duration),
     SetReplayGain {
         path: PathBuf,
         gain: f32,
@@ -158,6 +162,9 @@ fn run(
                     if !audio.handle(command) {
                         break;
                     }
+
+                    // A stream of commands must not starve the fade ramp.
+                    audio.tick();
                 }
                 Err(_) => break,
             },
@@ -181,6 +188,36 @@ struct Audio {
     spectrum: Arc<Spectrum>,
     gain_factor: f32,
     analyzed: HashSet<String>,
+    crossfade: Duration,
+    fade: Option<Fade>,
+    /// One fade attempt per track, so a failed one does not skip the queue.
+    fade_attempted: bool,
+    /// Track that is currently audible; a failed fade can advance the queue
+    /// past unplayable files without changing what is playing.
+    current_path: Option<PathBuf>,
+    /// Next track opened inside the fade window; the ramp waits for its turn.
+    prepared: Option<Prepared>,
+}
+
+/// Next track opened ahead of the ramp so a short track is not silently eaten.
+struct Prepared {
+    path: PathBuf,
+    decoded: Box<dyn Source + Send>,
+    next_total: Option<Duration>,
+    fade: Duration,
+}
+
+/// Two players crossfading: `outgoing` fades out while `incoming` fades in.
+struct Fade {
+    outgoing: Player,
+    incoming: Player,
+    outgoing_path: PathBuf,
+    incoming_path: PathBuf,
+    outgoing_gain: f32,
+    incoming_gain: f32,
+    total: Duration,
+    next_total: Option<Duration>,
+    duration: Duration,
 }
 
 impl Audio {
@@ -200,16 +237,24 @@ impl Audio {
             spectrum,
             gain_factor: 1.0,
             analyzed: HashSet::new(),
+            crossfade: DEFAULT_CROSSFADE,
+            fade: None,
+            fade_attempted: false,
+            current_path: None,
+            prepared: None,
         }
     }
 
     fn handle(&mut self, command: Command) -> bool {
         match command {
             Command::SetQueue { tracks, start } => {
+                let fading = self.fade.is_some();
                 let before = self.queue.current_path().map(PathBuf::from);
+                self.end_transition();
                 self.queue.set_tracks(tracks, start);
 
                 if let Some(path) = before
+                    && !fading
                     && self.queue.current_path() != Some(path.as_path())
                 {
                     self.count_user_switch(&path);
@@ -217,18 +262,30 @@ impl Audio {
 
                 self.start_current(Duration::ZERO, true);
             }
-            Command::Play => match &self.player {
-                Some(player) => {
-                    player.play();
+            Command::Play => {
+                if let Some(fade) = &self.fade {
+                    fade.outgoing.play();
+                    fade.incoming.play();
                     self.playing = true;
                     self.emit_state();
+                } else {
+                    match &self.player {
+                        Some(player) => {
+                            player.play();
+                            self.playing = true;
+                            self.emit_state();
+                        }
+                        None => {
+                            self.start_current(Duration::ZERO, true);
+                        }
+                    }
                 }
-                None => {
-                    self.start_current(Duration::ZERO, true);
-                }
-            },
+            }
             Command::Pause => {
-                if let Some(player) = &self.player {
+                if let Some(fade) = &self.fade {
+                    fade.outgoing.pause();
+                    fade.incoming.pause();
+                } else if let Some(player) = &self.player {
                     player.pause();
                 }
 
@@ -237,11 +294,18 @@ impl Audio {
             }
             Command::Toggle => {
                 if self.playing {
-                    if let Some(player) = &self.player {
+                    if let Some(fade) = &self.fade {
+                        fade.outgoing.pause();
+                        fade.incoming.pause();
+                    } else if let Some(player) = &self.player {
                         player.pause();
                     }
 
                     self.playing = false;
+                } else if let Some(fade) = &self.fade {
+                    fade.outgoing.play();
+                    fade.incoming.play();
+                    self.playing = true;
                 } else if self.player.is_some() {
                     if let Some(player) = &self.player {
                         player.play();
@@ -255,17 +319,23 @@ impl Audio {
                 self.emit_state();
             }
             Command::Stop => {
+                self.fade = None;
+                self.prepared = None;
                 self.player = None;
+                self.current_path = None;
                 self.playing = false;
                 self.duration = None;
                 self.emit_state();
             }
             Command::Next => {
+                let fading = self.fade.is_some();
                 let before = self.queue.current_path().map(PathBuf::from);
+                self.end_transition();
                 let advanced = self.queue.next(false).is_some();
                 let play = self.playback_after_selection();
 
                 if let Some(path) = before
+                    && !fading
                     && advanced
                     && self.queue.current_path() != Some(path.as_path())
                 {
@@ -276,17 +346,21 @@ impl Audio {
                     self.start_current(Duration::ZERO, play);
                 } else {
                     self.player = None;
+                    self.current_path = None;
                     self.playing = false;
                     self.duration = None;
                     self.emit_state();
                 }
             }
             Command::Previous => {
+                let fading = self.fade.is_some();
                 let before = self.queue.current_path().map(PathBuf::from);
+                self.end_transition();
                 let changed = self.queue.previous().is_some();
                 let play = self.playback_after_selection();
 
                 if let Some(path) = before
+                    && !fading
                     && changed
                     && self.queue.current_path() != Some(path.as_path())
                 {
@@ -298,7 +372,13 @@ impl Audio {
                 }
             }
             Command::Seek(position) => {
-                if let Some(player) = &self.player {
+                if let Some(fade) = &self.fade {
+                    if let Err(error) = fade.incoming.try_seek(position) {
+                        self.error(format!("seek failed: {error}"));
+                    } else {
+                        self.emit_state();
+                    }
+                } else if let Some(player) = &self.player {
                     match player.try_seek(position) {
                         Ok(()) => self.emit_state(),
                         Err(error) => self.error(format!("seek failed: {error}")),
@@ -316,36 +396,62 @@ impl Audio {
                 self.emit_state();
             }
             Command::SetShuffle(shuffle) => {
+                self.prepared = None;
                 self.queue.set_shuffle(shuffle);
                 self.emit_state();
             }
             Command::SetRepeat(repeat) => {
+                self.prepared = None;
                 self.queue.set_repeat(repeat);
                 self.emit_state();
             }
             Command::SetWeight { path, weight } => {
+                self.prepared = None;
                 self.queue.set_weight(&path, weight);
             }
             Command::SetDisliked { path, disliked } => {
+                self.prepared = None;
                 self.queue.set_disliked(&path, disliked);
             }
             Command::SetExcludeDisliked(exclude) => {
+                self.prepared = None;
                 self.queue.set_exclude_disliked(exclude);
             }
             Command::SetEq { enabled, gains } => {
                 self.eq.set(&EqSettings { enabled, gains });
             }
+            Command::SetCrossfade(duration) => {
+                self.crossfade = duration;
+
+                if duration.is_zero() {
+                    self.prepared = None;
+                    self.end_transition();
+                }
+            }
             Command::SetReplayGain { path, gain, peak } => {
+                let factor = replay_factor(gain, Some(peak));
                 let current = self.queue.current_path() == Some(path.as_path());
                 self.queue.set_replay_gain(&path, gain, peak);
 
-                if current {
-                    self.gain_factor = replay_factor(gain, Some(peak));
+                if let Some(fade) = &mut self.fade {
+                    if path == fade.outgoing_path {
+                        fade.outgoing_gain = factor;
+                    }
+
+                    if current {
+                        fade.incoming_gain = factor;
+                    }
+
+                    self.apply_volume();
+                } else if current {
+                    self.gain_factor = factor;
                     self.apply_volume();
                     self.emit_state();
                 }
             }
             Command::SwitchDevice(name) => {
+                self.prepared = None;
+                self.end_transition();
                 self.switch_device(&name);
             }
             Command::Shutdown => return false,
@@ -355,14 +461,18 @@ impl Audio {
     }
 
     fn tick(&mut self) {
-        if self.playing {
+        if self.fade.is_some() {
+            self.advance_fade();
+        }
+
+        if self.playing && self.fade.is_none() {
             let Some(player) = &self.player else {
                 self.playing = false;
                 return;
             };
 
             if player.empty() {
-                if let Some(path) = self.queue.current_path().map(PathBuf::from) {
+                if let Some(path) = self.current_path.clone() {
                     let _ = self.events.send(Event::Played {
                         path,
                         completed: true,
@@ -373,6 +483,7 @@ impl Audio {
                     self.start_current(Duration::ZERO, true);
                 } else {
                     self.player = None;
+                    self.current_path = None;
                     self.playing = false;
                     self.duration = None;
                     self.emit_state();
@@ -380,11 +491,244 @@ impl Audio {
 
                 return;
             }
+
+            self.maybe_start_fade();
         }
 
         if self.playing && self.last_emit.elapsed() >= STATE_INTERVAL {
             self.emit_state();
         }
+    }
+
+    /// Prepares the next track inside the fade window and starts the ramp only
+    /// once the shortened fade fits: a short next track must not lose its
+    /// opening seconds while it plays at zero volume.
+    fn maybe_start_fade(&mut self) {
+        if self.crossfade.is_zero() {
+            return;
+        }
+
+        if let Some(prepared_fade) = self.prepared.as_ref().map(|prepared| prepared.fade) {
+            let (Some(total), Some(player)) = (self.duration, &self.player) else {
+                return;
+            };
+
+            if total.saturating_sub(player.get_pos()) <= prepared_fade {
+                self.commit_fade();
+            }
+
+            return;
+        }
+
+        if self.fade_attempted {
+            return;
+        }
+
+        let (Some(total), Some(player)) = (self.duration, &self.player) else {
+            return;
+        };
+
+        let remaining = total.saturating_sub(player.get_pos());
+        if !crossfade::in_window(remaining, self.crossfade, total) {
+            return;
+        }
+
+        self.fade_attempted = true;
+        self.prepare_fade(total, remaining);
+    }
+
+    /// Opens the next file and keeps its source ready without moving the queue,
+    /// so a fade that never starts leaves playback and the queue untouched.
+    fn prepare_fade(&mut self, total: Duration, remaining: Duration) {
+        let Some(next_path) = self.queue.peek_next(true) else {
+            return;
+        };
+        let Ok(decoded) = source::open(&next_path) else {
+            return;
+        };
+
+        let next_total = decoded.total_duration();
+        let fade = crossfade::fade_duration(total, next_total.unwrap_or(total), self.crossfade);
+
+        if fade.is_zero() {
+            return;
+        }
+
+        self.prepared = Some(Prepared {
+            path: next_path,
+            decoded,
+            next_total,
+            fade,
+        });
+
+        if remaining <= fade {
+            self.commit_fade();
+        }
+    }
+
+    /// Advances the queue and runs both players for the fade. The outgoing
+    /// track is reported as fully played when the ramp ends.
+    fn commit_fade(&mut self) {
+        let Some(prepared) = self.prepared.take() else {
+            return;
+        };
+        let Some(total) = self.duration else {
+            return;
+        };
+        if !self.ensure_sink() {
+            return;
+        }
+        if self.queue.next(true).is_none() {
+            return;
+        }
+        let Some(path) = self.queue.current_path().map(PathBuf::from) else {
+            return;
+        };
+
+        // The peek and the real pick can differ if the queue changed while the
+        // window was open; the fetched file wins.
+        let (decoded, next_total, fade) = if path == prepared.path {
+            (prepared.decoded, prepared.next_total, prepared.fade)
+        } else {
+            let Ok(decoded) = source::open(&path) else {
+                return;
+            };
+            let next_total = decoded.total_duration();
+            let fade = crossfade::fade_duration(total, next_total.unwrap_or(total), self.crossfade);
+            (decoded, next_total, fade)
+        };
+
+        if fade.is_zero() {
+            return;
+        }
+
+        log::info!(
+            "crossfade: {} -> {} over {:.1} s",
+            self.current_path
+                .as_deref()
+                .map_or_else(|| String::from("?"), file_name),
+            file_name(&path),
+            fade.as_secs_f32()
+        );
+
+        if let Some(needed) = self.queue.current_needs_gain() {
+            self.spawn_replay_analysis(&needed);
+        }
+
+        let incoming_gain = self
+            .queue
+            .current_replay_gain()
+            .map(|(gain, peak)| replay_factor(gain, peak))
+            .unwrap_or(1.0);
+
+        let Some(outgoing) = self.player.take() else {
+            return;
+        };
+        let Some(sink) = &self.sink else {
+            self.player = Some(outgoing);
+            return;
+        };
+
+        let incoming = Player::connect_new(sink.mixer());
+        incoming.set_volume(0.0);
+        incoming.append(EqualizerSource::new(
+            decoded,
+            self.eq.clone(),
+            self.spectrum.clone(),
+        ));
+        incoming.play();
+
+        let Some(outgoing_path) = self.current_path.clone() else {
+            return;
+        };
+        self.duration = next_total;
+        self.current_path = Some(path.clone());
+        self.fade = Some(Fade {
+            outgoing,
+            incoming,
+            outgoing_path,
+            incoming_path: path.clone(),
+            outgoing_gain: self.gain_factor,
+            incoming_gain,
+            total,
+            next_total,
+            duration: fade,
+        });
+
+        let _ = self.events.send(Event::TrackChanged {
+            path,
+            duration: next_total,
+        });
+        self.emit_state();
+    }
+
+    /// Resets the fade attempt flag and adopts the incoming player.
+    fn adopt_incoming(&mut self, finished: bool) {
+        let Some(fade) = self.fade.take() else {
+            return;
+        };
+
+        self.player = Some(fade.incoming);
+        self.duration = fade.next_total;
+        self.current_path = Some(fade.incoming_path);
+        self.gain_factor = fade.incoming_gain;
+        self.fade_attempted = false;
+        self.apply_volume();
+
+        if finished {
+            let _ = self.events.send(Event::Played {
+                path: fade.outgoing_path,
+                completed: true,
+            });
+        }
+
+        self.emit_state();
+    }
+
+    /// Drops the transition without a weight event, keeping the incoming track.
+    fn end_transition(&mut self) {
+        self.adopt_incoming(false);
+    }
+
+    fn advance_fade(&mut self) {
+        let Some(fade) = &self.fade else {
+            return;
+        };
+
+        let remaining = fade.total.saturating_sub(fade.outgoing.get_pos());
+        let progress = crossfade::fade_progress(remaining, fade.duration);
+
+        if fade.incoming.empty() && progress < 1.0 {
+            // Unknown-length next track ran out under the fade. Keep the
+            // outgoing until its own end instead of adopting a dead player.
+            let fade = self.fade.take().expect("fade is present");
+            self.player = Some(fade.outgoing);
+            self.duration = Some(fade.total);
+            self.current_path = Some(fade.outgoing_path);
+            self.gain_factor = fade.outgoing_gain;
+            self.fade_attempted = false;
+            self.apply_volume();
+            return;
+        }
+
+        self.set_fade_volumes(progress);
+
+        if progress >= 1.0 || fade.outgoing.empty() {
+            self.adopt_incoming(true);
+        }
+    }
+
+    fn set_fade_volumes(&self, progress: f32) {
+        let Some(fade) = &self.fade else {
+            return;
+        };
+
+        let base = self.base_volume();
+        let (outgoing, incoming) = crossfade::gains(progress);
+        fade.outgoing
+            .set_volume(base * fade.outgoing_gain * outgoing);
+        fade.incoming
+            .set_volume(base * fade.incoming_gain * incoming);
     }
 
     /// Selection keeps the paused state; with no track loaded it starts playing.
@@ -413,11 +757,38 @@ impl Audio {
         }
     }
 
+    /// ReplayGain analysis runs at most once per path in this session; the
+    /// database remembers finished results for later runs.
+    fn spawn_replay_analysis(&mut self, path: &Path) {
+        let key = path.to_string_lossy().into_owned();
+
+        if !self.analyzed.insert(key) {
+            return;
+        }
+
+        let events = self.events.clone();
+        let needed = path.to_path_buf();
+        let _ = thread::Builder::new()
+            .name(String::from("opsm-replaygain"))
+            .spawn(move || {
+                if let Some((gain, peak)) = analyze_replay_gain(&needed) {
+                    let _ = events.send(Event::ReplayGain {
+                        path: needed,
+                        gain,
+                        peak,
+                    });
+                }
+            });
+    }
+
     fn start_current(&mut self, position: Duration, play: bool) -> bool {
         if !self.ensure_sink() {
             return false;
         }
 
+        self.fade = None;
+        self.prepared = None;
+        self.fade_attempted = false;
         let mut attempts = 0;
 
         loop {
@@ -425,6 +796,7 @@ impl Audio {
 
             let Some(path) = self.queue.current_path().map(PathBuf::from) else {
                 self.player = None;
+                self.current_path = None;
                 self.playing = false;
                 self.emit_state();
                 return false;
@@ -433,22 +805,7 @@ impl Audio {
             match source::open(&path) {
                 Ok(decoded) => {
                     if let Some(needed) = self.queue.current_needs_gain() {
-                        let key = needed.to_string_lossy().into_owned();
-
-                        if self.analyzed.insert(key) {
-                            let events = self.events.clone();
-                            let _ = thread::Builder::new()
-                                .name(String::from("opsm-replaygain"))
-                                .spawn(move || {
-                                    if let Some((gain, peak)) = analyze_replay_gain(&needed) {
-                                        let _ = events.send(Event::ReplayGain {
-                                            path: needed,
-                                            gain,
-                                            peak,
-                                        });
-                                    }
-                                });
-                        }
+                        self.spawn_replay_analysis(&needed);
                     }
 
                     let duration = decoded.total_duration();
@@ -480,6 +837,7 @@ impl Audio {
                     self.player = Some(player);
                     self.playing = play;
                     self.duration = duration;
+                    self.current_path = Some(path.clone());
                     self.last_emit = Instant::now();
 
                     let _ = self.events.send(Event::TrackChanged { path, duration });
@@ -494,6 +852,7 @@ impl Audio {
                         self.player = None;
                         self.playing = false;
                         self.duration = None;
+                        self.current_path = None;
                         self.emit_state();
                         return false;
                     }
@@ -580,26 +939,31 @@ impl Audio {
     }
 
     fn apply_volume(&mut self) {
-        if let Some(player) = &self.player {
+        if let Some(fade) = &self.fade {
+            let remaining = fade.total.saturating_sub(fade.outgoing.get_pos());
+            let progress = crossfade::fade_progress(remaining, fade.duration);
+            self.set_fade_volumes(progress);
+        } else if let Some(player) = &self.player {
             player.set_volume(self.effective_volume());
         }
     }
 
+    fn base_volume(&self) -> f32 {
+        if self.muted { 0.0 } else { self.volume }
+    }
+
     fn effective_volume(&self) -> f32 {
-        if self.muted {
-            0.0
-        } else {
-            self.volume * self.gain_factor
-        }
+        self.base_volume() * self.gain_factor
     }
 
     fn emit_state(&mut self) {
         self.last_emit = Instant::now();
 
         let position = self
-            .player
+            .fade
             .as_ref()
-            .map(Player::get_pos)
+            .map(|fade| fade.incoming.get_pos())
+            .or_else(|| self.player.as_ref().map(Player::get_pos))
             .unwrap_or_default();
 
         let _ = self.events.send(Event::State(PlaybackState {
@@ -619,6 +983,12 @@ impl Audio {
     fn error(&self, message: String) {
         let _ = self.events.send(Event::Error(message));
     }
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
 }
 
 /// ReplayGain in dB with an optional peak limit, never boosting a clip.

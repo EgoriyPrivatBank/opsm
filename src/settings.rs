@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::paths;
 
+/// Upper bound for the crossfade slider and for hand-edited settings.
+pub const MAX_CROSSFADE_SECS: u32 = 30;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -19,6 +22,8 @@ pub struct Settings {
     pub eq_enabled: bool,
     pub eq_gains: Vec<f32>,
     pub eq_presets: BTreeMap<String, Vec<f32>>,
+    /// Crossfade length in seconds; zero disables it.
+    pub crossfade_secs: u32,
 }
 
 impl Default for Settings {
@@ -32,6 +37,7 @@ impl Default for Settings {
             eq_enabled: false,
             eq_gains: vec![0.0; 10],
             eq_presets: BTreeMap::new(),
+            crossfade_secs: MAX_CROSSFADE_SECS,
         }
     }
 }
@@ -57,8 +63,11 @@ pub fn load() -> Settings {
         return Settings::default();
     };
 
-    match toml::from_str(&raw) {
-        Ok(settings) => settings,
+    match toml::from_str::<Settings>(&raw) {
+        Ok(mut settings) => {
+            settings.crossfade_secs = settings.crossfade_secs.min(MAX_CROSSFADE_SECS);
+            settings
+        }
         Err(error) => {
             log::warn!("settings: cannot parse {}: {error}", file().display());
             Settings::default()

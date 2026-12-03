@@ -144,6 +144,7 @@ pub enum Message {
     Spectrum,
     ToggleLang,
     ToggleHotkeys,
+    CrossfadeChanged(f32),
     ToggleEq,
     ToggleMute,
     DismissError,
@@ -179,6 +180,9 @@ fn boot() -> (App, Task<Message>) {
         enabled: settings.eq_enabled,
         gains: settings.eq_array(),
     });
+    engine.send(Command::SetCrossfade(Duration::from_secs(
+        settings.crossfade_secs as u64,
+    )));
 
     let onboarding = settings.folders.is_empty();
     let mut app = App {
@@ -614,6 +618,17 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::ToggleHotkeys => {
             app.settings.hotkeys = !app.settings.hotkeys;
             settings::save(&app.settings);
+            Task::none()
+        }
+        Message::CrossfadeChanged(value) => {
+            app.settings.crossfade_secs = value
+                .round()
+                .clamp(0.0, settings::MAX_CROSSFADE_SECS as f32)
+                as u32;
+            settings::save(&app.settings);
+            app.send(Command::SetCrossfade(Duration::from_secs(
+                app.settings.crossfade_secs as u64,
+            )));
             Task::none()
         }
         Message::ToggleEq => {
@@ -2232,6 +2247,22 @@ fn settings_view(app: &App) -> Element<'_, Message> {
     .padding([8, 16])
     .style(theme::ghost_button(&app.palette));
 
+    let crossfade = column![
+        text(format!(
+            "{}: {} {}",
+            app.t(Key::Crossfade),
+            app.settings.crossfade_secs,
+            if app.lang == Lang::Ru { "с" } else { "s" }
+        )),
+        slider(
+            0.0..=settings::MAX_CROSSFADE_SECS as f32,
+            app.settings.crossfade_secs as f32,
+            Message::CrossfadeChanged
+        )
+        .width(240),
+    ]
+    .spacing(4);
+
     let dislike = button(text(format!(
         "{}: {}",
         app.t(Key::DislikeMode),
@@ -2265,6 +2296,7 @@ fn settings_view(app: &App) -> Element<'_, Message> {
             text(app.t(Key::Settings)).size(32),
             language,
             hotkeys,
+            crossfade,
             dislike,
             folders,
             add,
