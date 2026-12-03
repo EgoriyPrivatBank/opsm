@@ -122,6 +122,8 @@ pub struct App {
     background_handle: Option<image::Handle>,
     cover_handle: Option<image::Handle>,
     cover_color: Option<Color>,
+    layout: theme::ThemeLayout,
+    player_bar: theme::ThemePlayerBar,
 }
 
 #[derive(Debug, Clone)]
@@ -209,6 +211,14 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
         Err(error) => (theme::fallback_palette(), None, Some(error)),
     };
     let (background, background_handle) = background_for(theme_file.as_ref(), &themes_dir);
+    let layout = theme_file
+        .as_ref()
+        .map(|file| file.layout.clone())
+        .unwrap_or_default();
+    let player_bar = theme_file
+        .as_ref()
+        .map(|file| file.player_bar.clone())
+        .unwrap_or_default();
     let theme = theme::iced_theme(&palette);
     let theme_choice = theme_choices
         .iter()
@@ -296,6 +306,8 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
         background_handle,
         cover_handle: None,
         cover_color: None,
+        layout,
+        player_bar,
     };
 
     if let Some(problem) = theme_problem {
@@ -825,6 +837,8 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 app.background_handle = None;
                 app.cover_handle = None;
                 app.cover_color = None;
+                app.layout = theme::ThemeLayout::default();
+                app.player_bar = theme::ThemePlayerBar::default();
                 app.theme_choice = app
                     .theme_choices
                     .iter()
@@ -926,6 +940,8 @@ impl App {
         self.theme = theme::iced_theme(&self.palette);
         self.background = background;
         self.background_handle = background_handle;
+        self.layout = file.layout.clone();
+        self.player_bar = file.player_bar.clone();
         self.settings.theme = id.to_owned();
         settings::save(&self.settings);
         self.theme_choices = theme::load_choices(&directory);
@@ -952,6 +968,8 @@ impl App {
             self.background = theme::BackgroundSpec::solid();
             self.background_handle = None;
             self.cover_color = None;
+            self.layout = theme::ThemeLayout::default();
+            self.player_bar = theme::ThemePlayerBar::default();
             self.theme_choice = self
                 .theme_choices
                 .iter()
@@ -1846,11 +1864,7 @@ fn library_view(app: &App) -> Element<'_, Message> {
         .width(Fill)
         .height(Fill);
 
-    row![sidebar(app), main]
-        .spacing(14)
-        .width(Fill)
-        .height(Fill)
-        .into()
+    with_sidebar(app, main.into())
 }
 
 fn sidebar(app: &App) -> Element<'_, Message> {
@@ -2061,10 +2075,20 @@ fn library_content(app: &App) -> Element<'_, Message> {
         Tab::Genres => summary_table(app, &app.genres),
     };
 
-    let mut right = column![now_playing_card(app)].spacing(14);
+    let mut right = column![].spacing(14);
+
+    if app.layout.now_playing_card {
+        right = right.push(now_playing_card(app));
+    }
 
     if app.eq_open {
         right = right.push(equalizer_card(app));
+    }
+
+    let show_card = app.layout.now_playing_card || app.eq_open;
+
+    if !show_card {
+        return table;
     }
 
     row![table, container(scrollable(right)).width(300)]
@@ -2549,18 +2573,28 @@ fn player_bar(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::Center)
         .width(Fill),
     )
-    .padding(14)
+    .padding(((app.player_bar.height - 68.0) / 2.0).clamp(6.0, 40.0))
     .width(Fill)
     .style(theme::bar(&app.palette))
     .into()
 }
 
 fn play_button(app: &App, playing: bool) -> Element<'_, Message> {
-    button(text(if playing { "⏸" } else { "▶" }).size(20))
-        .on_press(Message::PlayPause)
-        .padding([8, 14])
-        .style(theme::accent_button(&app.palette))
-        .into()
+    let glyph = if playing { "⏸" } else { "▶" };
+    let button = button(text(glyph).size(20)).on_press(Message::PlayPause);
+
+    match app.player_bar.play_button.as_str() {
+        "square" => button
+            .padding([8, 14])
+            .style(theme::accent_button_radius(&app.palette, 6.0)),
+        "flat" => button
+            .padding([8, 14])
+            .style(theme::ghost_button(&app.palette)),
+        _ => button
+            .padding([8, 14])
+            .style(theme::accent_button(&app.palette)),
+    }
+    .into()
 }
 
 fn transport_button<'a>(
@@ -2701,11 +2735,7 @@ fn now_playing_view(app: &App) -> Element<'_, Message> {
     .width(Fill)
     .height(Fill);
 
-    row![sidebar(app), main]
-        .spacing(14)
-        .width(Fill)
-        .height(Fill)
-        .into()
+    with_sidebar(app, main.into())
 }
 
 fn lyrics_panel(app: &App) -> Element<'_, Message> {
@@ -2970,4 +3000,18 @@ fn queue_start(tracks: &[Track], index: usize) -> usize {
 fn format_duration(milliseconds: u64) -> String {
     let total_seconds = milliseconds / 1000;
     format!("{}:{:02}", total_seconds / 60, total_seconds % 60)
+}
+
+fn with_sidebar<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Message> {
+    let side = sidebar(app);
+
+    if app.layout.sidebar == "right" {
+        row![main, side]
+    } else {
+        row![side, main]
+    }
+    .spacing(14)
+    .width(Fill)
+    .height(Fill)
+    .into()
 }

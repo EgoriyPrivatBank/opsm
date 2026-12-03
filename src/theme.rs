@@ -135,6 +135,14 @@ pub fn ghost_button(palette: &Palette) -> impl Fn(&iced::Theme, button::Status) 
 }
 
 pub fn accent_button(palette: &Palette) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
+    accent_button_radius(palette, 22.0)
+}
+
+/// Play button with the shape picked by the theme.
+pub fn accent_button_radius(
+    palette: &Palette,
+    radius: f32,
+) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
     let palette = *palette;
 
     move |_theme, status| button::Style {
@@ -147,7 +155,7 @@ pub fn accent_button(palette: &Palette) -> impl Fn(&iced::Theme, button::Status)
         border: Border {
             color: Color::TRANSPARENT,
             width: 0.0,
-            radius: 22.0.into(),
+            radius: radius.into(),
         },
         ..button::Style::default()
     }
