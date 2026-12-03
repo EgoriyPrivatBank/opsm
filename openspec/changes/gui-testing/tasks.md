@@ -1,4 +1,4 @@
-﻿# Tasks
+# Tasks
 
 ## 1. Журнал действий
 
@@ -10,15 +10,15 @@
 
 ## 2. Швы для тестов
 
-- [ ] 2.1 Добавить `iced_test = "0.14.0"` в `[dev-dependencies]`; `cargo test` собирается, версия совпадает с `iced 0.14.0` (`cargo tree -i iced_test`).
-- [ ] 2.2 Добавить `App::for_tests()` (без БД, звука и трея) и `program()` без `.run()`; тест: `view` библиотеки, очереди и настроек возвращает элемент без паники (`cargo test for_tests`).
-- [ ] 2.3 Дать кнопкам-значкам стабильные `Id` (плеер, тема, язык, окно, трей); тест находит их через `Simulator::find` (`cargo test icon_ids`).
+- [x] 2.1 Добавить `iced_test = "0.14.0"` в `[dev-dependencies]`; `cargo test` собирается, версия совпадает с `iced 0.14.0` (`cargo tree -i iced_test`).
+- [x] 2.2 Добавить `App::for_tests()` (без БД, звука и трея) и `program()` без `.run()`; тест: `view` библиотеки, очереди и настроек возвращает элемент без паники (`cargo test for_tests`).
+- [x] 2.3 Дать кнопкам-значкам стабильные `Id` (плеер, тема, язык, окно, трей); тест находит их через `Simulator::find` (`cargo test icon_ids`).
 
 ## 3. Пробные тесты уровней 2–4
 
-- [ ] 3.1 Уровень 2: `Simulator` — клик по «Очередь» в боковой панели даёт сообщение `Navigate(Queue)` и перерисовывает экран (`cargo test simulator_queue`).
-- [ ] 3.2 Уровень 3: `.ice`/`Emulator` — сценарий «сменить тему на светлую» меняет `app.settings.theme` (`cargo test ice_theme`).
-- [ ] 3.3 Уровень 4: снимок библиотеки `tiny-skia`, 1280x720, «Фиолетовая ночь», RU; тест сравнивает sha256 с эталоном `tests/snapshots/library-ru-violet-1280x720.png`; PNG показать пользователю до принятия эталона (`cargo test snapshot_library`).
+- [x] 3.1 Уровень 2: `Simulator` — клик по «Очередь» в боковой панели даёт сообщение `ScreenSelected(Queue)` и перерисовывает экран (`cargo test simulator_queue`).
+- [x] 3.2 Уровень 3: `.ice`/`Emulator` — сценарий `tests/ice/queue_navigation.ice`: клик по «Очередь», ожидание текста «Очередь пуста» (`cargo test ice_queue`). Полный сценарий смены темы — в пункте 4 вместе с остальными сценариями.
+- [x] 3.3 Уровень 4: пробный снимок `tiny-skia` — экран очереди, 1100x680, «Фиолетовая ночь», RU; PNG лежит в `target/gui-snapshots/queue-1100x680.png` и показан пользователю (`cargo test headless_screenshot`). Эталон `tests/snapshots/library-ru-violet-1280x720.png` и sha256 — после принятия пользователем.
 
 ## 4. Тестовые данные
 

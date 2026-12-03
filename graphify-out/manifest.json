@@ -1,8 +1,8 @@
 {
   "Cargo.toml": {
-    "mtime": 1796305062.6861472,
-    "seen": 1796305847.0562131,
-    "ast_hash": "92f75956e3678264b5367c689f84f9bf",
+    "mtime": 1796310671.653138,
+    "seen": 1796312113.2155619,
+    "ast_hash": "dc375b7231836593e2b0957cbb78a7c7",
     "semantic_hash": ""
   },
   "openspec/config.yaml": {
@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "src/app.rs": {
-    "mtime": 1796310212.366307,
-    "seen": 1796310392.4670587,
-    "ast_hash": "d129388ed4cf35fb13e5afb820b50612",
+    "mtime": 1796311685.4469082,
+    "seen": 1796312113.215606,
+    "ast_hash": "0c2bbee07612ff91d14d242e9bd00787",
     "semantic_hash": ""
   },
   "src/audio/crossfade.rs": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "docs/status.md": {
-    "mtime": 1796310382.5668252,
-    "seen": 1796310392.4671361,
-    "ast_hash": "03ebbcccef4a3b2af58ad9e93f7f46f2",
+    "mtime": 1796312099.4180133,
+    "seen": 1796312113.2156956,
+    "ast_hash": "120bc3e256a3d1bec630ddd47a4475a9",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-03-stage5-playlists-weights-lyrics/design.md": {
@@ -762,9 +762,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/tasks.md": {
-    "mtime": 1796310339.4189334,
-    "seen": 1796310392.467213,
-    "ast_hash": "e11ffaf8c3feb9f887cc82c6cf409366",
+    "mtime": 1796312090.0791757,
+    "seen": 1796312113.215778,
+    "ast_hash": "77990e89fc2aabb655a629137913c76d",
     "semantic_hash": ""
   }
 }

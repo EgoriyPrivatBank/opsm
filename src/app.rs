@@ -1043,6 +1043,77 @@ impl App {
         i18n::text(self.lang, key)
     }
 
+    /// Application state for headless tests: no database, audio engine or tray.
+    pub fn for_tests() -> Self {
+        let settings = Settings::default();
+        let lang = Lang::Ru;
+        let palette = theme::fallback_palette();
+        let (_sender, receiver) = crossbeam_channel::unbounded();
+
+        Self {
+            library: None,
+            engine: None,
+            settings,
+            lang,
+            palette,
+            theme: theme::iced_theme(&palette),
+            window: None,
+            window_size: iced::Size::new(1180.0, 740.0),
+            journal: Journal::disabled(),
+            tracks: Vec::new(),
+            albums: Vec::new(),
+            artists: Vec::new(),
+            genres: Vec::new(),
+            tab: Tab::All,
+            screen: Screen::Library,
+            search: String::new(),
+            sort: SortKey::Artist,
+            playback: None,
+            current: None,
+            queue: Vec::new(),
+            playlists: Vec::new(),
+            playlist_choices: Vec::new(),
+            playlist_tracks: Vec::new(),
+            favorites: Vec::new(),
+            playlist_name: String::new(),
+            new_playlist: String::new(),
+            active_playlist: None,
+            delete_armed: false,
+            spectrum: [0.0; SPECTRUM_BANDS],
+            eq_name: String::new(),
+            lyrics: None,
+            lyrics_track: None,
+            lyrics_target: None,
+            lyric_line: None,
+            lyrics_scroll: Id::new("lyrics"),
+            scan: None,
+            error: None,
+            onboarding: false,
+            eq_open: true,
+            search_focused: false,
+            pending_seek: None,
+            tray: None,
+            tray_mode: false,
+            game_mode: false,
+            game_detected: false,
+            game_manual: None,
+            last_game_check: Instant::now(),
+            white_list_text: String::new(),
+            black_list_text: String::new(),
+            external: Arc::new(Mutex::new(receiver)),
+            notified_path: None,
+            theme_choices: Vec::new(),
+            theme_choice: None,
+            background: theme::BackgroundSpec::solid(),
+            background_handle: None,
+            cover_handle: None,
+            cover_color: None,
+            layout: theme::ThemeLayout::default(),
+            player_bar: theme::ThemePlayerBar::default(),
+            pending_close: None,
+        }
+    }
+
     fn send(&self, command: Command) {
         if let Some(engine) = &self.engine {
             engine.send(command);
@@ -1771,6 +1842,50 @@ fn view(app: &App, _window: window::Id) -> Element<'_, Message> {
         .into()
 }
 
+/// Program that boots a headless application for GUI tests.
+pub struct HeadlessProgram;
+
+impl iced::Program for HeadlessProgram {
+    type State = App;
+    type Message = Message;
+    type Theme = Theme;
+    type Renderer = iced::Renderer;
+    type Executor = iced::executor::Default;
+
+    fn name() -> &'static str {
+        "opsm"
+    }
+
+    fn boot(&self) -> (App, Task<Message>) {
+        (App::for_tests(), Task::none())
+    }
+
+    fn settings(&self) -> iced::Settings {
+        iced::Settings::default()
+    }
+
+    fn window(&self) -> Option<window::Settings> {
+        None
+    }
+
+    fn update(&self, app: &mut App, message: Message) -> Task<Message> {
+        update(app, message)
+    }
+
+    fn view<'a>(&self, app: &'a App, id: window::Id) -> Element<'a, Message> {
+        view(app, id)
+    }
+
+    fn theme(&self, app: &App, _: window::Id) -> Option<Theme> {
+        Some(app.theme.clone())
+    }
+}
+
+/// Creates the program used by headless GUI tests.
+pub fn program() -> HeadlessProgram {
+    HeadlessProgram
+}
+
 /// Paints the theme background under the interface.
 fn background_layer(app: &App) -> Element<'_, Message> {
     use iced::gradient::{Gradient, Linear};
@@ -2021,9 +2136,9 @@ fn title_bar(app: &App) -> Element<'_, Message> {
         .style(theme::search(&app.palette));
 
     let window_buttons = row![
-        window_button(app, "—", Message::Minimize),
-        window_button(app, "□", Message::Maximize),
-        window_button(app, "✕", Message::CloseApp),
+        window_button(app, "window-minimize", "—", Message::Minimize),
+        window_button(app, "window-maximize", "□", Message::Maximize),
+        window_button(app, "window-close", "✕", Message::CloseApp),
     ]
     .spacing(6);
 
@@ -2042,12 +2157,20 @@ fn title_bar(app: &App) -> Element<'_, Message> {
         .into()
 }
 
-fn window_button<'a>(app: &'a App, glyph: &'static str, message: Message) -> Element<'a, Message> {
-    button(text(glyph).size(16))
-        .on_press(message)
-        .padding([6, 12])
-        .style(theme::ghost_button(&app.palette))
-        .into()
+fn window_button<'a>(
+    app: &'a App,
+    id: &'static str,
+    glyph: &'static str,
+    message: Message,
+) -> Element<'a, Message> {
+    container(
+        button(text(glyph).size(16))
+            .on_press(message)
+            .padding([6, 12])
+            .style(theme::ghost_button(&app.palette)),
+    )
+    .id(Id::new(id))
+    .into()
 }
 
 fn library_view(app: &App) -> Element<'_, Message> {
@@ -2652,11 +2775,11 @@ fn now_playing_card(app: &App) -> Element<'_, Message> {
                 text(format_duration((duration * 1000.0) as u64)).size(12),
             ],
             row![
-                toggle_button(app, "🔀", Message::Shuffle, shuffle),
-                transport_button(app, "⏮", Message::Previous),
-                play_button(app, playing),
-                transport_button(app, "⏭", Message::Next),
-                repeat_button(app, repeat),
+                toggle_button(app, "now-shuffle", "🔀", Message::Shuffle, shuffle),
+                transport_button(app, "now-prev", "⏮", Message::Previous),
+                play_button(app, "now-play", playing),
+                transport_button(app, "now-next", "⏭", Message::Next),
+                repeat_button(app, "now-repeat", repeat),
             ]
             .spacing(10)
             .align_y(Alignment::Center),
@@ -2809,22 +2932,31 @@ fn player_bar(app: &App) -> Element<'_, Message> {
             ]
             .width(Fill),
             row![
-                toggle_button(app, "🔀", Message::Shuffle, shuffle),
-                transport_button(app, "⏮", Message::Previous),
-                play_button(app, playing),
-                transport_button(app, "⏭", Message::Next),
-                repeat_button(app, repeat),
-                toggle_button(app, "🎚", Message::ToggleEq, app.eq_open),
-                transport_button(app, "📝", Message::OpenNowPlaying),
-                toggle_button(app, "🎮", Message::ToggleGameMode, app.game_mode),
+                toggle_button(app, "player-shuffle", "🔀", Message::Shuffle, shuffle),
+                transport_button(app, "player-prev", "⏮", Message::Previous),
+                play_button(app, "player-play", playing),
+                transport_button(app, "player-next", "⏭", Message::Next),
+                repeat_button(app, "player-repeat", repeat),
+                toggle_button(app, "player-eq", "🎚", Message::ToggleEq, app.eq_open),
+                transport_button(app, "player-lyrics", "📝", Message::OpenNowPlaying),
+                toggle_button(
+                    app,
+                    "player-game",
+                    "🎮",
+                    Message::ToggleGameMode,
+                    app.game_mode
+                ),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
             row![
-                button(text("🔊").size(14))
-                    .on_press(Message::ToggleMute)
-                    .padding(6)
-                    .style(theme::ghost_button(&app.palette)),
+                container(
+                    button(text("🔊").size(14))
+                        .on_press(Message::ToggleMute)
+                        .padding(6)
+                        .style(theme::ghost_button(&app.palette)),
+                )
+                .id(Id::new("player-mute")),
                 container(volume).width(120),
             ]
             .spacing(6)
@@ -2840,11 +2972,11 @@ fn player_bar(app: &App) -> Element<'_, Message> {
     .into()
 }
 
-fn play_button(app: &App, playing: bool) -> Element<'_, Message> {
+fn play_button<'a>(app: &'a App, id: &'static str, playing: bool) -> Element<'a, Message> {
     let glyph = if playing { "⏸" } else { "▶" };
     let button = button(text(glyph).size(20)).on_press(Message::PlayPause);
 
-    match app.player_bar.play_button.as_str() {
+    let button = match app.player_bar.play_button.as_str() {
         "square" => button
             .padding([8, 14])
             .style(theme::accent_button_radius(&app.palette, 6.0)),
@@ -2854,43 +2986,52 @@ fn play_button(app: &App, playing: bool) -> Element<'_, Message> {
         _ => button
             .padding([8, 14])
             .style(theme::accent_button(&app.palette)),
-    }
-    .into()
+    };
+
+    container(button).id(Id::new(id)).into()
 }
 
 fn transport_button<'a>(
     app: &'a App,
+    id: &'static str,
     glyph: &'static str,
     message: Message,
 ) -> Element<'a, Message> {
-    button(text(glyph).size(16))
-        .on_press(message)
-        .padding(6)
-        .style(theme::ghost_button(&app.palette))
-        .into()
+    container(
+        button(text(glyph).size(16))
+            .on_press(message)
+            .padding(6)
+            .style(theme::ghost_button(&app.palette)),
+    )
+    .id(Id::new(id))
+    .into()
 }
 
 fn toggle_button<'a>(
     app: &'a App,
+    id: &'static str,
     glyph: &'static str,
     message: Message,
     active: bool,
 ) -> Element<'a, Message> {
-    button(text(glyph).size(16))
-        .on_press(message)
-        .padding(6)
-        .style(theme::tab(&app.palette, active))
-        .into()
+    container(
+        button(text(glyph).size(16))
+            .on_press(message)
+            .padding(6)
+            .style(theme::tab(&app.palette, active)),
+    )
+    .id(Id::new(id))
+    .into()
 }
 
-fn repeat_button(app: &App, repeat: Repeat) -> Element<'_, Message> {
+fn repeat_button<'a>(app: &'a App, id: &'static str, repeat: Repeat) -> Element<'a, Message> {
     let (glyph, active) = match repeat {
         Repeat::One => ("🔂", true),
         Repeat::All => ("🔁", true),
         Repeat::Off => ("🔁", false),
     };
 
-    toggle_button(app, glyph, Message::CycleRepeat, active)
+    toggle_button(app, id, glyph, Message::CycleRepeat, active)
 }
 
 fn cover<'a>(app: &'a App, track: &Track, size: f32) -> Element<'a, Message> {
@@ -3302,6 +3443,48 @@ fn with_sidebar<'a>(app: &'a App, main: Element<'a, Message>) -> Element<'a, Mes
 mod tests {
     use super::*;
 
+    #[test]
+    fn ice_queue_navigation() {
+        iced_test::run(program(), "tests/ice").expect("ice scenario should pass");
+    }
+
+    #[test]
+    fn headless_screenshot_of_queue() {
+        use iced_test::emulator::{Emulator, Mode};
+        use iced_test::futures::futures::channel::mpsc;
+
+        let preset = iced_test::program::Preset::new("queue", || {
+            let mut app = App::for_tests();
+            app.screen = Screen::Queue;
+            (app, Task::none())
+        });
+        let (sender, _receiver) = mpsc::channel(64);
+        let mut emulator = Emulator::with_preset(
+            sender,
+            &program(),
+            Mode::Zen,
+            iced::Size::new(1100.0, 680.0),
+            Some(&preset),
+        );
+
+        let theme = emulator.theme(&program()).expect("theme");
+        let screenshot = emulator.screenshot(&program(), &theme, 1.0);
+        let rgba = ::image::RgbaImage::from_raw(
+            screenshot.size.width,
+            screenshot.size.height,
+            screenshot.rgba.to_vec(),
+        )
+        .expect("rgba buffer");
+        let path = Path::new("target")
+            .join("gui-snapshots")
+            .join("queue-1100x680.png");
+        std::fs::create_dir_all(path.parent().expect("folder")).expect("create folder");
+        rgba.save(&path).expect("write screenshot");
+
+        assert_eq!(screenshot.size, iced::Size::new(1100, 680));
+        assert!(path.is_file());
+    }
+
     fn pending(request: CloseRequest) -> PendingClose {
         PendingClose {
             id: window::Id::unique(),
@@ -3341,6 +3524,60 @@ mod tests {
         // `Message::Opened`, a second tray click during creation would open a
         // duplicate window.
         assert!(window.is_some());
+    }
+
+    #[test]
+    fn simulator_clicks_icon_buttons_by_id() {
+        let app = App::for_tests();
+        let window = window::Id::unique();
+        let mut simulator = iced_test::Simulator::new(view(&app, window));
+
+        for id in ["player-play", "player-next", "window-minimize"] {
+            simulator
+                .click(iced_test::selector::id(id))
+                .unwrap_or_else(|error| panic!("{id}: {error}"));
+        }
+
+        let messages: Vec<Message> = simulator.into_messages().collect();
+        assert!(messages.iter().any(|m| matches!(m, Message::PlayPause)));
+        assert!(messages.iter().any(|m| matches!(m, Message::Next)));
+        assert!(messages.iter().any(|m| matches!(m, Message::Minimize)));
+    }
+
+    #[test]
+    fn for_tests_renders_main_screens() {
+        let window = window::Id::unique();
+        let mut app = App::for_tests();
+
+        for screen in [
+            Screen::Library,
+            Screen::Favorites,
+            Screen::Queue,
+            Screen::Settings,
+        ] {
+            app.screen = screen;
+            let _element = view(&app, window);
+        }
+    }
+
+    #[test]
+    fn simulator_queue_navigation() {
+        let mut app = App::for_tests();
+        let window = window::Id::unique();
+        let mut simulator = iced_test::Simulator::new(view(&app, window));
+
+        simulator
+            .click(String::from("Очередь"))
+            .expect("queue navigation item");
+
+        for message in simulator.into_messages() {
+            app.screen = match message {
+                Message::ScreenSelected(screen) => screen,
+                _ => app.screen,
+            };
+        }
+
+        assert_eq!(app.screen, Screen::Queue);
     }
 
     #[test]

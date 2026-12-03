@@ -134,7 +134,7 @@
   "132": "Library",
   "133": "Message",
   "134": "lyrics.rs",
-  "135": "app.rs",
+  "135": "Element",
   "136": "App",
   "137": "Color",
   "138": "Design — интерфейс",
@@ -225,8 +225,10 @@
   "223": "gui-testing/tasks.md",
   "224": "Proposal",
   "225": "Design",
-  "226": "PlaylistChoice",
-  "227": "log_action",
-  "228": "Mutex",
-  "229": "Receiver"
+  "226": "app.rs",
+  "227": "HeadlessProgram",
+  "228": "Repeat",
+  "229": "Mutex",
+  "230": "Receiver",
+  "231": "Size"
 }

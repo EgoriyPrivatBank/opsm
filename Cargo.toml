@@ -41,3 +41,6 @@ windows-sys = { version = "0.61.0", features = [
 lto = "fat"
 codegen-units = 1
 strip = "symbols"
+
+[dev-dependencies]
+iced_test = "0.14.0"
