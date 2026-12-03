@@ -1,4 +1,4 @@
-# Tasks — ui-fixes
+﻿# Tasks — ui-fixes
 
 ## 1. Сломанные функции
 
@@ -11,7 +11,7 @@
 - [x] 1.4 Адаптивная раскладка: скрывать правую карточку и док-эквалайзер при узком окне,
   боковая панель — значки, колонки `FillPortion`, убрать пустую колонку 210 px; тесты
   `right_card_visible`/`sidebar_icons_mode` + headless-скриншоты 1100 и 1600 шириной.
-- [ ] 1.5 Устройство вывода: список в «Настройки → Звук», `Command::SwitchDevice` при выборе,
+- [x] 1.5 Устройство вывода: список в «Настройки → Звук», `Command::SwitchDevice` при выборе,
   сообщение об ошибке; тесты `devices_loaded_populates_list` и
   `device_selected_remembers_choice`.
 

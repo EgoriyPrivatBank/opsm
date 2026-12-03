@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "src/app.rs": {
-    "mtime": 1796335119.279766,
-    "seen": 1796335131.3819427,
-    "ast_hash": "6ff99b95513833a90609f1949c7c3e57",
+    "mtime": 1796335369.7052896,
+    "seen": 1796335788.1530118,
+    "ast_hash": "02308be5b7dc833f29051d9269213e9b",
     "semantic_hash": ""
   },
   "src/audio/crossfade.rs": {
@@ -432,9 +432,9 @@
     "semantic_hash": ""
   },
   "src/i18n.rs": {
-    "mtime": 1796322699.9766543,
-    "seen": 1796322845.5497231,
-    "ast_hash": "b02a2838809e4ccd0f3f021cd0dfadf0",
+    "mtime": 1796335290.2900639,
+    "seen": 1796335788.1530476,
+    "ast_hash": "27f8a3a2ed80be3f82d332f63cba08bf",
     "semantic_hash": ""
   },
   "src/settings.rs": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "docs/status.md": {
-    "mtime": 1796334872.9891574,
-    "seen": 1796335131.382056,
-    "ast_hash": "43ab23d758098b369ba9d818f20baf38",
+    "mtime": 1796335777.5071836,
+    "seen": 1796335788.1531265,
+    "ast_hash": "8f841e0eecfc4f042d9297ff016f228c",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-03-stage5-playlists-weights-lyrics/design.md": {
@@ -768,9 +768,9 @@
     "semantic_hash": ""
   },
   "docs/bugs.md": {
-    "mtime": 1796334848.000378,
-    "seen": 1796335131.382034,
-    "ast_hash": "071b86806c04f5ac9f476e88bd1f4ec9",
+    "mtime": 1796335768.342903,
+    "seen": 1796335788.1531062,
+    "ast_hash": "ef48e5ae19f2f4594cc81914e80be3f0",
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/playlists-favorites/spec.md": {
@@ -780,9 +780,9 @@
     "semantic_hash": ""
   },
   "docs/manual-checks.md": {
-    "mtime": 1796324720.1539495,
-    "seen": 1796335131.3820388,
-    "ast_hash": "b2f6a2bdd51a56ba80ea065df40c755c",
+    "mtime": 1796335764.2384672,
+    "seen": 1796335788.1531107,
+    "ast_hash": "10be37b60077c8bb20ac4ea8702893c2",
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/audio-playback/spec.md": {
@@ -858,9 +858,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/ui-fixes/tasks.md": {
-    "mtime": 1796334854.6416082,
-    "seen": 1796335131.3821912,
-    "ast_hash": "81c8620186093ba140b89148bf754b66",
+    "mtime": 1796335777.603206,
+    "seen": 1796335788.1532469,
+    "ast_hash": "b35afaeb0c8f6c2ef468e4f1f2b6cdc7",
     "semantic_hash": ""
   }
 }

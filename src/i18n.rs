@@ -101,10 +101,11 @@ pub enum Key {
     On,
     Off,
     Seconds,
+    OutputDevice,
 }
 impl Key {
     /// Every key, for completeness tests. A new key must be added here too.
-    pub const ALL: [Key; 76] = [
+    pub const ALL: [Key; 77] = [
         Key::Library,
         Key::Playlists,
         Key::Favorites,
@@ -181,6 +182,7 @@ impl Key {
         Key::On,
         Key::Off,
         Key::Seconds,
+        Key::OutputDevice,
     ];
 }
 
@@ -269,6 +271,7 @@ fn ru(key: Key) -> &'static str {
         Key::On => "вкл",
         Key::Off => "выкл",
         Key::Seconds => "с",
+        Key::OutputDevice => "Устройство вывода",
     }
 }
 
@@ -350,6 +353,7 @@ fn en(key: Key) -> &'static str {
         Key::On => "on",
         Key::Off => "off",
         Key::Seconds => "s",
+        Key::OutputDevice => "Output device",
     }
 }
 

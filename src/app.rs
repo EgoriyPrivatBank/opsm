@@ -14,6 +14,7 @@ use iced::{
     Theme, window,
 };
 
+use crate::audio::device::OutputDevice;
 use crate::audio::engine::{Command, Engine, Event as AudioEvent, PlaybackState};
 use crate::audio::equalizer::{EqSettings, PRESETS};
 use crate::audio::queue::{QueueTrack, Repeat};
@@ -95,6 +96,9 @@ pub struct App {
     sort: SortKey,
     descending: bool,
     playback: Option<PlaybackState>,
+    devices: Vec<OutputDevice>,
+    device: Option<String>,
+    device_error: Option<String>,
     current: Option<Track>,
     queue: Vec<Track>,
     playlists: Vec<PlaylistSummary>,
@@ -182,6 +186,8 @@ pub enum Message {
     ScreenSelected(Screen),
     SortChanged(SortKey),
     SortBy(SortKey),
+    DevicesLoaded(Result<Vec<OutputDevice>, String>),
+    DeviceSelected(String),
     Refresh,
     RowPressed(usize),
     FavoritePressed(usize),
@@ -329,6 +335,9 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
         sort: SortKey::Artist,
         descending: false,
         playback: None,
+        devices: Vec::new(),
+        device: None,
+        device_error: None,
         current: None,
         queue: Vec::new(),
         playlists: Vec::new(),
@@ -629,6 +638,14 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::ScreenSelected(screen) => {
             app.screen = screen;
+
+            if screen == Screen::Settings {
+                return Task::perform(
+                    async { crate::audio::device::list() },
+                    Message::DevicesLoaded,
+                );
+            }
+
             Task::none()
         }
         Message::SortChanged(sort) => {
@@ -645,6 +662,24 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 app.descending = false;
             }
             app.query_tracks();
+            Task::none()
+        }
+        Message::DevicesLoaded(devices) => {
+            match devices {
+                Ok(devices) => {
+                    app.devices = devices;
+                    app.device_error = None;
+                }
+                Err(error) => {
+                    app.devices.clear();
+                    app.device_error = Some(error);
+                }
+            }
+            Task::none()
+        }
+        Message::DeviceSelected(name) => {
+            app.device = Some(name.clone());
+            app.send(Command::SwitchDevice(name));
             Task::none()
         }
         Message::Refresh => {
@@ -1135,6 +1170,9 @@ impl App {
             sort: SortKey::Artist,
             descending: false,
             playback: None,
+            devices: Vec::new(),
+            device: None,
+            device_error: None,
             current: None,
             queue: Vec::new(),
             playlists: Vec::new(),
@@ -3363,6 +3401,32 @@ fn settings_view(app: &App) -> Element<'_, Message> {
     .padding([8, 16])
     .style(theme::ghost_button(&app.palette));
 
+    let device_names: Vec<String> = app
+        .devices
+        .iter()
+        .map(|device| device.name.clone())
+        .collect();
+    let selected_device = app
+        .device
+        .clone()
+        .or_else(|| app.playback.as_ref().and_then(|state| state.device.clone()));
+    let mut device = column![
+        text(format!(
+            "{}: {}",
+            app.t(Key::OutputDevice),
+            selected_device.clone().unwrap_or_default()
+        )),
+        pick_list(device_names, selected_device, Message::DeviceSelected)
+            .padding(8)
+            .text_size(13)
+            .width(Length::Fixed(280.0)),
+    ]
+    .spacing(4);
+
+    if let Some(error) = &app.device_error {
+        device = device.push(text(error.clone()).size(12).color(app.palette.muted));
+    }
+
     let crossfade = column![
         text(format!(
             "{}: {} {}",
@@ -3484,6 +3548,7 @@ fn settings_view(app: &App) -> Element<'_, Message> {
             .spacing(8)
             .align_y(Alignment::Center),
             heading(Key::Sound),
+            device,
             crossfade,
             dislike,
             heading(Key::TrayAndGames),
@@ -4058,6 +4123,47 @@ mod tests {
         simulator
             .find(String::from("🔇"))
             .expect("the muted button must show a crossed-out speaker");
+    }
+
+    #[test]
+    fn devices_loaded_populates_list() {
+        let mut app = App::for_tests();
+        let devices = vec![
+            crate::audio::device::OutputDevice {
+                name: String::from("Speakers"),
+                is_default: true,
+            },
+            crate::audio::device::OutputDevice {
+                name: String::from("HDMI"),
+                is_default: false,
+            },
+        ];
+
+        let _ = update(&mut app, Message::DevicesLoaded(Ok(devices)));
+
+        assert_eq!(app.devices.len(), 2);
+        assert_eq!(app.devices[0].name, "Speakers");
+        assert!(app.devices[0].is_default);
+        assert!(app.device_error.is_none());
+    }
+
+    #[test]
+    fn device_selected_remembers_choice() {
+        let mut app = App::for_tests();
+        app.screen = Screen::Settings;
+        app.devices = vec![crate::audio::device::OutputDevice {
+            name: String::from("HDMI"),
+            is_default: false,
+        }];
+        let window = window::Id::unique();
+
+        let _ = update(&mut app, Message::DeviceSelected(String::from("HDMI")));
+
+        assert_eq!(app.device.as_deref(), Some("HDMI"));
+        let mut simulator = iced_test::Simulator::new(view(&app, window));
+        simulator
+            .find(String::from("Устройство вывода: HDMI"))
+            .expect("the chosen device must be visible in the settings list");
     }
 
     fn library_track(title: &str) -> Track {
