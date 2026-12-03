@@ -1,0 +1,62 @@
+//! User settings stored in TOML next to the database.
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use crate::paths;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub folders: Vec<PathBuf>,
+    pub language: String,
+    pub hotkeys: bool,
+    pub volume: f32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            folders: Vec::new(),
+            language: String::from("ru"),
+            hotkeys: true,
+            volume: 0.7,
+        }
+    }
+}
+
+fn file() -> PathBuf {
+    paths::data_dir().join("settings.toml")
+}
+
+pub fn load() -> Settings {
+    let Ok(raw) = std::fs::read_to_string(file()) else {
+        return Settings::default();
+    };
+
+    match toml::from_str(&raw) {
+        Ok(settings) => settings,
+        Err(error) => {
+            log::warn!("settings: cannot parse {}: {error}", file().display());
+            Settings::default()
+        }
+    }
+}
+
+pub fn save(settings: &Settings) {
+    let path = file();
+
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+
+    match toml::to_string_pretty(settings) {
+        Ok(raw) => {
+            if let Err(error) = std::fs::write(&path, raw) {
+                log::warn!("settings: cannot write {}: {error}", path.display());
+            }
+        }
+        Err(error) => log::warn!("settings: cannot serialize: {error}"),
+    }
+}
