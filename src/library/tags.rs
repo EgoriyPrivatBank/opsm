@@ -47,6 +47,16 @@ pub fn read(path: &Path, covers: &CoverStore) -> Result<TagInfo, String> {
     })
 }
 
+/// Raw lyrics text from a tag: `Lyrics` and `UnsyncLyrics` items.
+pub fn lyrics(path: &Path) -> Option<(Option<String>, Option<String>)> {
+    let tagged = Probe::open(path).ok()?.read().ok()?;
+    let tag = tagged.primary_tag().or_else(|| tagged.first_tag())?;
+    let lyrics = tag.get_string(ItemKey::Lyrics).map(str::to_owned);
+    let unsync = tag.get_string(ItemKey::UnsyncLyrics).map(str::to_owned);
+
+    (lyrics.is_some() || unsync.is_some()).then_some((lyrics, unsync))
+}
+
 fn text(
     tag: Option<&Tag>,
     accessor: impl Fn(&Tag) -> Option<std::borrow::Cow<'_, str>>,

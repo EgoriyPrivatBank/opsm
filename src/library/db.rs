@@ -303,6 +303,23 @@ impl Db {
             .map_err(|error| error.to_string())
     }
 
+    pub fn favorites(&self) -> Result<Vec<Track>, String> {
+        let mut statement = self
+            .connection
+            .prepare(&format!(
+                "SELECT {TRACK_COLUMNS} FROM tracks WHERE favorite = 1
+                 ORDER BY title COLLATE NOCASE"
+            ))
+            .map_err(|error| error.to_string())?;
+
+        let rows = statement
+            .query_map([], track_from_row)
+            .map_err(|error| error.to_string())?;
+
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string())
+    }
+
     fn track_by_path(&self, path: &str) -> Result<Track, String> {
         self.connection
             .query_row(
@@ -825,6 +842,14 @@ pub fn run(
                     let _ = events.send(LibraryEvent::Error(error));
                 }
             },
+            DbCommand::Favorites => match db.favorites() {
+                Ok(tracks) => {
+                    let _ = events.send(LibraryEvent::Favorites(tracks));
+                }
+                Err(error) => {
+                    let _ = events.send(LibraryEvent::Error(error));
+                }
+            },
             DbCommand::Playlists => refresh_playlists(&db, &events),
             DbCommand::PlaylistTracks(id) => refresh_playlist(&db, &events, id),
             DbCommand::CreatePlaylist(name) => match db.create_playlist(&name) {
@@ -871,16 +896,24 @@ pub fn run(
                 }
             }
             DbCommand::SetFavorite { path, favorite } => {
-                send_track(db.set_favorite(&path, favorite), &events);
+                if db.track_by_path(&path).is_ok() {
+                    send_track(db.set_favorite(&path, favorite), &events);
+                }
             }
             DbCommand::SetDisliked { path, disliked } => {
-                send_track(db.set_disliked(&path, disliked), &events);
+                if db.track_by_path(&path).is_ok() {
+                    send_track(db.set_disliked(&path, disliked), &events);
+                }
             }
             DbCommand::ApplyPlayEvent { path, event } => {
-                send_track(db.apply_play_event(&path, event), &events);
+                if db.track_by_path(&path).is_ok() {
+                    send_track(db.apply_play_event(&path, event), &events);
+                }
             }
             DbCommand::SetLyricsPath { path, lyrics_path } => {
-                send_track(db.set_lyrics_path(&path, lyrics_path.as_deref()), &events);
+                if db.track_by_path(&path).is_ok() {
+                    send_track(db.set_lyrics_path(&path, lyrics_path.as_deref()), &events);
+                }
             }
             DbCommand::Shutdown => break,
         }
@@ -901,7 +934,7 @@ fn refresh_playlists(db: &Db, events: &Sender<LibraryEvent>) {
 fn refresh_playlist(db: &Db, events: &Sender<LibraryEvent>, id: i64) {
     match db.playlist_tracks(id) {
         Ok(tracks) => {
-            let _ = events.send(LibraryEvent::PlaylistTracks(tracks));
+            let _ = events.send(LibraryEvent::PlaylistTracks { id, tracks });
         }
         Err(error) => {
             let _ = events.send(LibraryEvent::Error(error));
@@ -1160,6 +1193,12 @@ mod tests {
         assert_eq!(tracks[1].title, "Two");
         assert_eq!(db.playlists().unwrap()[0].tracks, 2);
 
+        db.rename_playlist(id, "Trip").unwrap();
+        assert_eq!(db.playlists().unwrap()[0].name, "Trip");
+
+        db.remove_from_playlist(id, "/music/Band/Two.mp3").unwrap();
+        assert_eq!(db.playlist_tracks(id).unwrap().len(), 1);
+
         db.delete_playlist(id).unwrap();
         assert!(db.playlists().unwrap().is_empty());
 
@@ -1173,6 +1212,11 @@ mod tests {
         assert_eq!(tracks.len(), 1);
         assert!(tracks[0].missing);
         assert!(tracks[0].title.is_empty());
+
+        db.apply_batch(&[input("One", "Band", "Album")]).unwrap();
+        let tracks = db.playlist_tracks(id).unwrap();
+        assert!(!tracks[0].missing);
+        assert_eq!(tracks[0].title, "One");
     }
 
     #[test]
@@ -1189,6 +1233,11 @@ mod tests {
 
         let liked = db.set_favorite(&track.path, true).unwrap();
         assert!(liked.favorite);
+        assert_eq!(db.favorites().unwrap().len(), 1);
+
+        let unliked = db.set_favorite(&track.path, false).unwrap();
+        assert!(!unliked.favorite);
+        assert!(db.favorites().unwrap().is_empty());
 
         let disliked = db.set_disliked(&track.path, true).unwrap();
         assert!(disliked.disliked);

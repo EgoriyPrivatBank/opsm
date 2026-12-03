@@ -117,10 +117,14 @@ pub enum LibraryEvent {
         errors: usize,
     },
     Tracks(Vec<Track>),
+    Favorites(Vec<Track>),
     TrackUpdated(Box<Track>),
     Playlists(Vec<PlaylistSummary>),
     PlaylistCreated(i64),
-    PlaylistTracks(Vec<Track>),
+    PlaylistTracks {
+        id: i64,
+        tracks: Vec<Track>,
+    },
     Albums(Vec<GroupSummary>),
     Artists(Vec<GroupSummary>),
     Genres(Vec<GroupSummary>),
@@ -143,6 +147,7 @@ pub enum DbCommand {
         failed: Vec<String>,
     },
     Tracks(TrackFilter),
+    Favorites,
     Playlists,
     PlaylistTracks(i64),
     CreatePlaylist(String),
@@ -237,6 +242,10 @@ impl Library {
 
     pub fn tracks(&self, filter: TrackFilter) {
         let _ = self.commands.send(DbCommand::Tracks(filter));
+    }
+
+    pub fn favorites(&self) {
+        let _ = self.commands.send(DbCommand::Favorites);
     }
 
     pub fn albums(&self) {

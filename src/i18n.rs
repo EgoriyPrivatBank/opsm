@@ -72,6 +72,19 @@ pub enum Key {
     Duration,
     QueueHint,
     SettingsHint,
+    NewPlaylist,
+    Create,
+    Rename,
+    Delete,
+    AddToPlaylist,
+    PlaylistName,
+    DislikeMode,
+    PlayLess,
+    ExcludeDisliked,
+    EmptyPlaylist,
+    LoadLyrics,
+    FileMissing,
+    PlaylistNameRequired,
 }
 
 pub fn text(lang: Lang, key: Key) -> &'static str {
@@ -130,6 +143,19 @@ fn ru(key: Key) -> &'static str {
         Key::Duration => "Длительность",
         Key::QueueHint => "Треки добавляются из библиотеки",
         Key::SettingsHint => "Настройки сохраняются автоматически",
+        Key::NewPlaylist => "Новый плейлист",
+        Key::Create => "Создать",
+        Key::Rename => "Переименовать",
+        Key::Delete => "Удалить",
+        Key::AddToPlaylist => "В плейлист",
+        Key::PlaylistName => "Название плейлиста",
+        Key::DislikeMode => "Нелюбимые треки",
+        Key::PlayLess => "играть реже",
+        Key::ExcludeDisliked => "исключить",
+        Key::EmptyPlaylist => "Плейлист пуст",
+        Key::LoadLyrics => "Загрузить текст вручную",
+        Key::FileMissing => "Файл не найден",
+        Key::PlaylistNameRequired => "Введите название плейлиста",
     }
 }
 
@@ -182,5 +208,18 @@ fn en(key: Key) -> &'static str {
         Key::Duration => "Duration",
         Key::QueueHint => "Add tracks from the library",
         Key::SettingsHint => "Settings are saved automatically",
+        Key::NewPlaylist => "New playlist",
+        Key::Create => "Create",
+        Key::Rename => "Rename",
+        Key::Delete => "Delete",
+        Key::AddToPlaylist => "To playlist",
+        Key::PlaylistName => "Playlist name",
+        Key::DislikeMode => "Disliked tracks",
+        Key::PlayLess => "play less",
+        Key::ExcludeDisliked => "exclude",
+        Key::EmptyPlaylist => "Playlist is empty",
+        Key::LoadLyrics => "Load lyrics manually",
+        Key::FileMissing => "File not found",
+        Key::PlaylistNameRequired => "Enter a playlist name",
     }
 }

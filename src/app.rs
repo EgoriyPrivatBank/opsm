@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use iced::widget::{
-    button, column, container, image, mouse_area, row, scrollable, slider, space, text, text_input,
+    Id, button, column, container, image, mouse_area, pick_list, row, scrollable, slider, space,
+    text, text_input,
 };
 use iced::{
     Alignment, Background, Border, Color, ContentFit, Element, Fill, Length, Subscription, Task,
@@ -17,6 +18,7 @@ use crate::i18n::{self, Key, Lang};
 use crate::library::{
     GroupSummary, Library, LibraryEvent, PlayEvent, PlaylistSummary, SortKey, Track, TrackFilter,
 };
+use crate::lyrics::{self, LyricsDoc};
 use crate::paths;
 use crate::settings::{self, Settings};
 use crate::theme::{self, Palette};
@@ -44,6 +46,8 @@ pub enum Tab {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     Library,
+    Favorites,
+    Playlist(i64),
     NowPlaying,
     Queue,
     Settings,
@@ -69,9 +73,18 @@ pub struct App {
     current: Option<Track>,
     queue: Vec<Track>,
     playlists: Vec<PlaylistSummary>,
+    playlist_choices: Vec<PlaylistChoice>,
     playlist_tracks: Vec<Track>,
+    favorites: Vec<Track>,
     playlist_name: String,
+    new_playlist: String,
     active_playlist: Option<i64>,
+    delete_armed: bool,
+    lyrics: Option<LyricsDoc>,
+    lyrics_track: Option<String>,
+    lyrics_target: Option<String>,
+    lyric_line: Option<usize>,
+    lyrics_scroll: Id,
     scan: Option<(usize, usize)>,
     error: Option<String>,
     onboarding: bool,
@@ -92,6 +105,8 @@ pub enum Message {
     SortChanged(SortKey),
     Refresh,
     RowPressed(usize),
+    FavoritePressed(usize),
+    PlaylistPressed(usize),
     PlayPause,
     Next,
     Previous,
@@ -102,6 +117,21 @@ pub enum Message {
     CycleRepeat,
     PickFolder,
     FolderPicked(Option<PathBuf>),
+    CreatePlaylist,
+    NewPlaylistName(String),
+    PlaylistNameChanged(String),
+    RenamePlaylist,
+    DeletePlaylist,
+    OpenPlaylist(i64),
+    OpenFavorites,
+    ToggleFavorite(String),
+    ToggleDislike(String),
+    AddToPlaylist { playlist_id: i64, path: String },
+    RemoveFromPlaylist(String),
+    PickLyrics,
+    LrcPicked(Option<PathBuf>),
+    LyricsLoaded { path: String, doc: LyricsDoc },
+    ToggleDislikeMode,
     ToggleLang,
     ToggleHotkeys,
     ToggleEq,
@@ -156,9 +186,18 @@ fn boot() -> (App, Task<Message>) {
         current: None,
         queue: Vec::new(),
         playlists: Vec::new(),
+        playlist_choices: Vec::new(),
         playlist_tracks: Vec::new(),
+        favorites: Vec::new(),
         playlist_name: String::new(),
+        new_playlist: String::new(),
         active_playlist: None,
+        delete_armed: false,
+        lyrics: None,
+        lyrics_track: None,
+        lyrics_target: None,
+        lyric_line: None,
+        lyrics_scroll: Id::new("lyrics"),
         scan: None,
         error: None,
         onboarding,
@@ -166,6 +205,10 @@ fn boot() -> (App, Task<Message>) {
         search_focused: false,
         pending_seek: None,
     };
+
+    if let Some(library) = &app.library {
+        library.playlists();
+    }
 
     if !app.onboarding {
         app.start_scan();
@@ -193,7 +236,18 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::Closed(_id) => app.exit(),
         Message::Pump => {
             app.drain_events();
-            iced::widget::operation::is_focused("search").map(Message::Focus)
+
+            let mut tasks = vec![iced::widget::operation::is_focused("search").map(Message::Focus)];
+
+            if let Some(load) = app.request_lyrics() {
+                tasks.push(load);
+            }
+
+            if let Some(scroll) = app.sync_lyrics() {
+                tasks.push(scroll);
+            }
+
+            Task::batch(tasks)
         }
         Message::Key(event) => {
             app.handle_key(event);
@@ -232,6 +286,26 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::RowPressed(index) => {
             app.play_index(index);
+            Task::none()
+        }
+        Message::FavoritePressed(index) => {
+            let tracks = app.queue_tracks(&app.favorites);
+            let start = queue_start(&app.favorites, index);
+
+            if start < tracks.len() {
+                app.queue = app.favorites.clone();
+                app.send(Command::SetQueue { tracks, start });
+            }
+            Task::none()
+        }
+        Message::PlaylistPressed(index) => {
+            let tracks = app.queue_tracks(&app.playlist_tracks);
+            let start = queue_start(&app.playlist_tracks, index);
+
+            if start < tracks.len() {
+                app.queue = app.playlist_tracks.clone();
+                app.send(Command::SetQueue { tracks, start });
+            }
             Task::none()
         }
         Message::PlayPause => {
@@ -296,6 +370,157 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::FolderPicked(None) => Task::none(),
+        Message::CreatePlaylist => {
+            let name = app.new_playlist.trim().to_owned();
+
+            if name.is_empty() {
+                app.error = Some(app.t(Key::PlaylistNameRequired).to_owned());
+            } else if let Some(library) = &app.library {
+                library.create_playlist(name);
+            }
+            Task::none()
+        }
+        Message::NewPlaylistName(value) => {
+            app.new_playlist = value;
+            Task::none()
+        }
+        Message::PlaylistNameChanged(value) => {
+            app.playlist_name = value;
+            Task::none()
+        }
+        Message::RenamePlaylist => {
+            let name = app.playlist_name.trim().to_owned();
+
+            if name.is_empty() {
+                app.error = Some(app.t(Key::PlaylistNameRequired).to_owned());
+            } else if let (Some(library), Some(id)) = (&app.library, app.active_playlist) {
+                library.rename_playlist(id, name);
+            }
+            Task::none()
+        }
+        Message::DeletePlaylist => {
+            if !app.delete_armed {
+                app.delete_armed = true;
+                return Task::none();
+            }
+
+            if let (Some(library), Some(id)) = (&app.library, app.active_playlist) {
+                library.delete_playlist(id);
+            }
+
+            app.delete_armed = false;
+            app.active_playlist = None;
+            app.screen = Screen::Library;
+            Task::none()
+        }
+        Message::OpenPlaylist(id) => {
+            app.active_playlist = Some(id);
+            app.delete_armed = false;
+            app.screen = Screen::Playlist(id);
+
+            if let Some(playlist) = app.playlists.iter().find(|playlist| playlist.id == id) {
+                app.playlist_name = playlist.name.clone();
+            }
+
+            if let Some(library) = &app.library {
+                library.playlist_tracks(id);
+            }
+            Task::none()
+        }
+        Message::OpenFavorites => {
+            app.screen = Screen::Favorites;
+
+            if let Some(library) = &app.library {
+                library.favorites();
+            }
+            Task::none()
+        }
+        Message::ToggleFavorite(path) => {
+            let favorite = app.find_track(&path).is_some_and(|track| track.favorite);
+
+            if let Some(library) = &app.library {
+                library.set_favorite(path, !favorite);
+                library.favorites();
+            }
+            Task::none()
+        }
+        Message::ToggleDislike(path) => {
+            let disliked = app.find_track(&path).is_some_and(|track| track.disliked);
+
+            if let Some(library) = &app.library {
+                library.set_disliked(path, !disliked);
+            }
+            Task::none()
+        }
+        Message::AddToPlaylist { playlist_id, path } => {
+            if let Some(library) = &app.library {
+                library.add_to_playlist(playlist_id, path);
+            }
+            Task::none()
+        }
+        Message::RemoveFromPlaylist(path) => {
+            if let (Some(library), Some(id)) = (&app.library, app.active_playlist) {
+                library.remove_from_playlist(id, path);
+            }
+            Task::none()
+        }
+        Message::ToggleDislikeMode => {
+            app.settings.dislike_mode = if app.settings.dislike_mode == "exclude" {
+                String::from("less")
+            } else {
+                String::from("exclude")
+            };
+            settings::save(&app.settings);
+            app.send(Command::SetExcludeDisliked(
+                app.settings.dislike_mode == "exclude",
+            ));
+            Task::none()
+        }
+        Message::PickLyrics => {
+            app.lyrics_target = app.current.as_ref().map(|track| track.path.clone());
+
+            Task::perform(
+                async {
+                    rfd::AsyncFileDialog::new()
+                        .add_filter("LRC", &["lrc"])
+                        .pick_file()
+                        .await
+                        .map(|handle| handle.path().to_path_buf())
+                },
+                Message::LrcPicked,
+            )
+        }
+        Message::LrcPicked(Some(file)) => {
+            if let Some(target) = app.lyrics_target.take() {
+                let path = file.to_string_lossy().into_owned();
+
+                if let Some(library) = &app.library {
+                    library.set_lyrics_path(target.clone(), Some(path.clone()));
+                }
+
+                if let Some(current) = &mut app.current
+                    && current.path == target
+                {
+                    current.lyrics_path = Some(path);
+                    app.lyrics = None;
+                    app.lyrics_track = None;
+                    app.lyric_line = None;
+                }
+            }
+            Task::none()
+        }
+        Message::LrcPicked(None) => {
+            app.lyrics_target = None;
+            Task::none()
+        }
+        Message::LyricsLoaded { path, doc } => {
+            if app.current.as_ref().is_some_and(|track| track.path == path) {
+                app.lyrics = Some(doc);
+                app.lyrics_track = Some(path);
+                app.lyric_line = None;
+            }
+            Task::none()
+        }
         Message::ToggleLang => {
             app.lang = match app.lang {
                 Lang::Ru => Lang::En,
@@ -400,39 +625,48 @@ impl App {
     }
 
     fn play_index(&mut self, index: usize) {
-        if index >= self.tracks.len() {
+        let tracks = self.queue_tracks(&self.tracks);
+        let start = queue_start(&self.tracks, index);
+
+        if start >= tracks.len() {
             return;
         }
 
-        let tracks = self.queue_tracks(&self.tracks);
         self.queue = self.tracks.clone();
-        self.send(Command::SetQueue {
-            tracks,
-            start: index,
-        });
+        self.send(Command::SetQueue { tracks, start });
     }
 
     fn play_queue_index(&mut self, index: usize) {
-        if index >= self.queue.len() {
+        let tracks = self.queue_tracks(&self.queue);
+        let start = queue_start(&self.queue, index);
+
+        if start >= tracks.len() {
             return;
         }
 
-        let tracks = self.queue_tracks(&self.queue);
-        self.send(Command::SetQueue {
-            tracks,
-            start: index,
-        });
+        self.send(Command::SetQueue { tracks, start });
     }
 
     fn queue_tracks(&self, tracks: &[Track]) -> Vec<QueueTrack> {
         tracks
             .iter()
+            .filter(|track| !track.missing)
             .map(|track| QueueTrack {
                 path: PathBuf::from(&track.path),
                 weight: track.weight,
                 disliked: track.disliked,
             })
             .collect()
+    }
+
+    fn find_track(&self, path: &str) -> Option<&Track> {
+        self.tracks
+            .iter()
+            .chain(self.favorites.iter())
+            .chain(self.playlist_tracks.iter())
+            .chain(self.queue.iter())
+            .find(|track| track.path == path)
+            .or_else(|| self.current.as_ref().filter(|track| track.path == path))
     }
 
     fn apply_track_update(&mut self, track: Track) {
@@ -444,7 +678,11 @@ impl App {
             }
         }
 
-        for item in &mut self.playlist_tracks {
+        for item in self
+            .playlist_tracks
+            .iter_mut()
+            .chain(self.favorites.iter_mut())
+        {
             if item.path == path {
                 *item = track.clone();
             }
@@ -462,6 +700,66 @@ impl App {
             path: PathBuf::from(&track.path),
             weight: track.weight,
         });
+        self.send(Command::SetDisliked {
+            path: PathBuf::from(&track.path),
+            disliked: track.disliked,
+        });
+    }
+
+    fn request_lyrics(&mut self) -> Option<Task<Message>> {
+        let track = self.current.clone()?;
+
+        if self.lyrics_track.as_deref() == Some(track.path.as_str()) {
+            return None;
+        }
+
+        self.lyrics_track = Some(track.path.clone());
+        self.lyrics = None;
+        self.lyric_line = None;
+
+        let path = PathBuf::from(&track.path);
+        let manual = track.lyrics_path.as_ref().map(PathBuf::from);
+
+        Some(Task::perform(
+            async move {
+                let doc = lyrics::load(&path, manual.as_deref());
+                (path.to_string_lossy().into_owned(), doc)
+            },
+            |(path, doc)| Message::LyricsLoaded { path, doc },
+        ))
+    }
+
+    fn sync_lyrics(&mut self) -> Option<Task<Message>> {
+        let index = {
+            let doc = self.lyrics.as_ref()?;
+
+            if doc.lines.is_empty() {
+                return None;
+            }
+
+            let position = self
+                .playback
+                .as_ref()
+                .map(|state| state.position)
+                .unwrap_or_default();
+
+            lyrics::line_at(&doc.lines, position)
+        };
+
+        if index == self.lyric_line {
+            return None;
+        }
+
+        self.lyric_line = index;
+        let index = index?;
+
+        Some(iced::widget::operation::scroll_to(
+            self.lyrics_scroll.clone(),
+            iced::widget::scrollable::AbsoluteOffset {
+                x: Some(0.0),
+                y: Some((index as f32 * 24.0 - 60.0).max(0.0)),
+            },
+        ))
     }
 
     fn drain_events(&mut self) {
@@ -471,7 +769,8 @@ impl App {
                     AudioEvent::State(state) => self.playback = Some(state),
                     AudioEvent::TrackChanged { path, .. } => {
                         let path = path.to_string_lossy().into_owned();
-                        self.current = self.tracks.iter().find(|track| track.path == path).cloned();
+                        let found = self.find_track(&path).cloned();
+                        self.current = found;
                     }
                     AudioEvent::Played { path, completed } => {
                         if let Some(library) = &self.library {
@@ -519,12 +818,53 @@ impl App {
                     log::info!("scan finished: +{added} -{removed} errors {errors}");
                     self.scan = None;
                     self.query_tracks();
+
+                    if let Some(library) = &self.library {
+                        if let Some(id) = self.active_playlist {
+                            library.playlist_tracks(id);
+                        }
+
+                        if self.screen == Screen::Favorites {
+                            library.favorites();
+                        }
+                    }
                 }
                 LibraryEvent::Duplicates(_) => {}
+                LibraryEvent::Favorites(tracks) => self.favorites = tracks,
                 LibraryEvent::TrackUpdated(track) => self.apply_track_update(*track),
-                LibraryEvent::Playlists(playlists) => self.playlists = playlists,
-                LibraryEvent::PlaylistCreated(_) => {}
-                LibraryEvent::PlaylistTracks(tracks) => self.playlist_tracks = tracks,
+                LibraryEvent::Playlists(playlists) => {
+                    let active_exists = self
+                        .active_playlist
+                        .is_some_and(|id| playlists.iter().any(|playlist| playlist.id == id));
+                    self.playlist_choices = playlists
+                        .iter()
+                        .map(|playlist| PlaylistChoice {
+                            id: playlist.id,
+                            name: playlist.name.clone(),
+                        })
+                        .collect();
+                    self.playlists = playlists;
+
+                    if self.active_playlist.is_some() && !active_exists {
+                        self.active_playlist = None;
+                        self.screen = Screen::Library;
+                    }
+                }
+                LibraryEvent::PlaylistCreated(id) => {
+                    let name = std::mem::take(&mut self.new_playlist);
+                    self.playlist_name = name;
+                    self.active_playlist = Some(id);
+                    self.screen = Screen::Playlist(id);
+
+                    if let Some(library) = &self.library {
+                        library.playlist_tracks(id);
+                    }
+                }
+                LibraryEvent::PlaylistTracks { id, tracks } => {
+                    if self.active_playlist == Some(id) {
+                        self.playlist_tracks = tracks;
+                    }
+                }
                 LibraryEvent::Error(error) => {
                     log::error!("library: {error}");
                     self.error = Some(error);
@@ -626,6 +966,8 @@ fn view(app: &App, _window: window::Id) -> Element<'_, Message> {
     } else {
         match app.screen {
             Screen::Library => library_view(app),
+            Screen::Favorites => favorites_view(app),
+            Screen::Playlist(_) => playlist_view(app),
             Screen::NowPlaying => now_playing_view(app),
             Screen::Queue => queue_view(app),
             Screen::Settings => settings_view(app),
@@ -740,15 +1082,56 @@ fn sidebar(app: &App) -> Element<'_, Message> {
 
     let count = format!("{} {}", app.tracks.len(), app.t(Key::Tracks));
 
+    let mut playlists = column![
+        text(app.t(Key::Playlists))
+            .size(13)
+            .color(app.palette.muted)
+    ]
+    .spacing(4);
+
+    for playlist in &app.playlists {
+        playlists = playlists.push(
+            button(text(format!("{} ({})", playlist.name, playlist.tracks)).size(13))
+                .on_press(Message::OpenPlaylist(playlist.id))
+                .padding([6, 10])
+                .width(Fill)
+                .style(theme::tab(
+                    &app.palette,
+                    app.active_playlist == Some(playlist.id),
+                )),
+        );
+    }
+
+    playlists = playlists.push(
+        text_input(app.t(Key::NewPlaylist), &app.new_playlist)
+            .on_input(Message::NewPlaylistName)
+            .on_submit(Message::CreatePlaylist)
+            .padding(8)
+            .style(theme::search(&app.palette)),
+    );
+
+    playlists = playlists.push(
+        button(text(app.t(Key::Create)).size(13))
+            .on_press(Message::CreatePlaylist)
+            .padding([6, 10])
+            .width(Fill)
+            .style(theme::ghost_button(&app.palette)),
+    );
+
     container(
         column![
             text("OPSM").size(26),
             space::vertical().height(18),
             nav(Key::Library, Screen::Library),
-            nav(Key::Playlists, Screen::Queue),
-            nav(Key::Favorites, Screen::Queue),
+            button(text(app.t(Key::Favorites)).size(15))
+                .on_press(Message::OpenFavorites)
+                .padding([10, 14])
+                .width(Fill)
+                .style(theme::tab(&app.palette, app.screen == Screen::Favorites)),
             nav(Key::Queue, Screen::Queue),
             nav(Key::Settings, Screen::Settings),
+            space::vertical().height(8),
+            playlists,
             space::vertical(),
             text(count).size(13).color(app.palette.muted),
         ]
@@ -760,6 +1143,83 @@ fn sidebar(app: &App) -> Element<'_, Message> {
     .height(Fill)
     .padding(16)
     .style(theme::panel(&app.palette))
+    .into()
+}
+
+fn favorites_view(app: &App) -> Element<'_, Message> {
+    saved_view(app, app.t(Key::Favorites).to_owned(), &app.favorites, None)
+}
+
+fn playlist_view(app: &App) -> Element<'_, Message> {
+    let title = app
+        .active_playlist
+        .and_then(|id| app.playlists.iter().find(|playlist| playlist.id == id))
+        .map(|playlist| playlist.name.clone())
+        .unwrap_or_else(|| app.t(Key::Playlists).to_owned());
+
+    saved_view(app, title, &app.playlist_tracks, app.active_playlist)
+}
+
+fn saved_view<'a>(
+    app: &'a App,
+    title: String,
+    tracks: &'a [Track],
+    playlist: Option<i64>,
+) -> Element<'a, Message> {
+    let count = format!("{}: {}", app.t(Key::Tracks), tracks.len());
+
+    let mut header = row![
+        text(title).size(38),
+        space::horizontal(),
+        text(count).size(13).color(app.palette.muted)
+    ];
+
+    if playlist.is_some() {
+        let rename = text_input(app.t(Key::PlaylistName), &app.playlist_name)
+            .on_input(Message::PlaylistNameChanged)
+            .on_submit(Message::RenamePlaylist)
+            .padding(8)
+            .width(Length::Fixed(220.0))
+            .style(theme::search(&app.palette));
+
+        header = header.push(rename);
+        header = header.push(
+            button(text(app.t(Key::Rename)).size(13))
+                .on_press(Message::RenamePlaylist)
+                .padding([8, 12])
+                .style(theme::ghost_button(&app.palette)),
+        );
+        header = header.push(
+            button(text(if app.delete_armed {
+                format!("{}?", app.t(Key::Delete))
+            } else {
+                app.t(Key::Delete).to_owned()
+            }))
+            .on_press(Message::DeletePlaylist)
+            .padding([8, 12])
+            .style(theme::ghost_button(&app.palette)),
+        );
+    }
+
+    let header = header.spacing(10).align_y(Alignment::Center);
+
+    let body = track_table(
+        app,
+        tracks,
+        if playlist.is_some() {
+            ListKind::Playlist
+        } else {
+            ListKind::Favorites
+        },
+    );
+
+    row![
+        sidebar(app),
+        column![header, body].spacing(14).width(Fill).height(Fill)
+    ]
+    .spacing(14)
+    .width(Fill)
+    .height(Fill)
     .into()
 }
 
@@ -811,7 +1271,7 @@ fn tabs(app: &App) -> Element<'_, Message> {
 
 fn library_content(app: &App) -> Element<'_, Message> {
     let table: Element<'_, Message> = match app.tab {
-        Tab::All => track_table(app),
+        Tab::All => track_table(app, &app.tracks, ListKind::Library),
         Tab::Albums => summary_table(app, &app.albums),
         Tab::Artists => summary_table(app, &app.artists),
         Tab::Genres => summary_table(app, &app.genres),
@@ -829,7 +1289,27 @@ fn library_content(app: &App) -> Element<'_, Message> {
         .into()
 }
 
-fn track_table(app: &App) -> Element<'_, Message> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PlaylistChoice {
+    id: i64,
+    name: String,
+}
+
+impl std::fmt::Display for PlaylistChoice {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.name)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ListKind {
+    Library,
+    Favorites,
+    Playlist,
+    Queue,
+}
+
+fn track_table<'a>(app: &'a App, tracks: &'a [Track], kind: ListKind) -> Element<'a, Message> {
     let header = row![
         text(app.t(Key::TrackTitle))
             .size(13)
@@ -847,22 +1327,36 @@ fn track_table(app: &App) -> Element<'_, Message> {
             .size(13)
             .color(app.palette.muted)
             .width(Length::Fixed(70.0)),
+        text("").size(13).width(Length::Fixed(210.0)),
     ]
     .spacing(10)
     .padding([0, 10]);
 
     let mut list = column![header].spacing(4).width(Fill);
 
-    if app.tracks.is_empty() {
+    if tracks.is_empty() {
+        let message = if kind == ListKind::Playlist {
+            Key::EmptyPlaylist
+        } else {
+            Key::NoTracks
+        };
+
         list = list.push(
-            container(text(app.t(Key::NoTracks)).size(15).color(app.palette.muted))
+            container(text(app.t(message)).size(15).color(app.palette.muted))
                 .padding(24)
                 .center_x(Fill),
         );
     }
 
-    for (index, track) in app.tracks.iter().enumerate() {
-        list = list.push(track_row(app, track, Message::RowPressed(index)));
+    for (index, track) in tracks.iter().enumerate() {
+        let play = match kind {
+            ListKind::Library => Message::RowPressed(index),
+            ListKind::Favorites => Message::FavoritePressed(index),
+            ListKind::Playlist => Message::PlaylistPressed(index),
+            ListKind::Queue => Message::QueuePressed(index),
+        };
+
+        list = list.push(track_row(app, track, play, kind));
     }
 
     container(scrollable(list))
@@ -873,7 +1367,12 @@ fn track_table(app: &App) -> Element<'_, Message> {
         .into()
 }
 
-fn track_row<'a>(app: &'a App, track: &'a Track, message: Message) -> Element<'a, Message> {
+fn track_row<'a>(
+    app: &'a App,
+    track: &'a Track,
+    message: Message,
+    kind: ListKind,
+) -> Element<'a, Message> {
     let playing = app
         .playback
         .as_ref()
@@ -886,28 +1385,78 @@ fn track_row<'a>(app: &'a App, track: &'a Track, message: Message) -> Element<'a
         });
 
     let duration = format_duration(track.duration_ms);
+    let title = if track.missing {
+        track.path.rsplit(['\\', '/']).next().unwrap_or(&track.path)
+    } else {
+        track.title.as_str()
+    };
+    let artist = if track.missing {
+        app.t(Key::FileMissing)
+    } else if track.artist.is_empty() {
+        app.t(Key::UnknownArtist)
+    } else {
+        track.artist.as_str()
+    };
+
+    let heart = button(text(if track.favorite { "♥" } else { "♡" }).size(17).color(
+        if track.favorite {
+            app.palette.accent
+        } else {
+            app.palette.muted
+        },
+    ))
+    .on_press(Message::ToggleFavorite(track.path.clone()))
+    .padding(5)
+    .style(theme::ghost_button(&app.palette));
+
+    let dislike = button(text("👎").size(14).color(if track.disliked {
+        app.palette.accent
+    } else {
+        app.palette.muted
+    }))
+    .on_press(Message::ToggleDislike(track.path.clone()))
+    .padding(5)
+    .style(theme::ghost_button(&app.palette));
+
+    let mut controls = row![heart, dislike].spacing(2).align_y(Alignment::Center);
+
+    match kind {
+        ListKind::Playlist => {
+            controls = controls.push(
+                button(text("✕").size(13))
+                    .on_press(Message::RemoveFromPlaylist(track.path.clone()))
+                    .padding(5)
+                    .style(theme::ghost_button(&app.palette)),
+            );
+        }
+        ListKind::Queue => {}
+        ListKind::Library | ListKind::Favorites => {
+            let path = track.path.clone();
+
+            controls = controls.push(
+                pick_list(
+                    app.playlist_choices.as_slice(),
+                    None::<PlaylistChoice>,
+                    move |choice| Message::AddToPlaylist {
+                        playlist_id: choice.id,
+                        path: path.clone(),
+                    },
+                )
+                .placeholder(app.t(Key::AddToPlaylist))
+                .padding(5)
+                .text_size(12)
+                .width(Length::Fixed(145.0)),
+            );
+        }
+    }
 
     let line = row![
         cover(app, track, 40.0),
-        column![
-            text(&track.title).size(15),
-            text(if track.artist.is_empty() {
-                app.t(Key::UnknownArtist)
-            } else {
-                &track.artist
-            })
-            .size(12)
-            .color(app.palette.muted),
-        ]
-        .width(Fill),
-        text(if track.artist.is_empty() {
-            app.t(Key::UnknownArtist)
-        } else {
-            &track.artist
-        })
-        .size(13)
-        .color(app.palette.muted)
-        .width(Length::Fixed(160.0)),
+        text(title).size(15).width(Fill),
+        text(artist)
+            .size(13)
+            .color(app.palette.muted)
+            .width(Length::Fixed(160.0)),
         text(if track.album.is_empty() {
             app.t(Key::UnknownAlbum)
         } else {
@@ -922,17 +1471,27 @@ fn track_row<'a>(app: &'a App, track: &'a Track, message: Message) -> Element<'a
             .width(Length::Fixed(70.0)),
     ]
     .spacing(10)
-    .align_y(Alignment::Center);
+    .align_y(Alignment::Center)
+    .width(Fill);
 
-    mouse_area(
-        container(line)
-            .padding(8)
-            .width(Fill)
-            .style(theme::row(&app.palette, playing)),
-    )
-    .on_press(message)
-    .interaction(iced::mouse::Interaction::Pointer)
-    .into()
+    let info = mouse_area(line)
+        .on_press(message)
+        .interaction(iced::mouse::Interaction::Pointer);
+
+    let body = column![
+        info,
+        row![space::horizontal(), controls]
+            .spacing(4)
+            .align_y(Alignment::Center),
+    ]
+    .spacing(2)
+    .width(Fill);
+
+    container(body)
+        .padding(8)
+        .width(Fill)
+        .style(theme::row(&app.palette, playing))
+        .into()
 }
 
 fn summary_table<'a>(app: &'a App, summaries: &'a [GroupSummary]) -> Element<'a, Message> {
@@ -1271,38 +1830,71 @@ fn now_playing_view(app: &App) -> Element<'_, Message> {
         .padding(24)
         .style(theme::panel(&app.palette));
 
-    let track = app.current.as_ref();
-    let side: Element<'_, Message> = match track {
-        Some(track) if track.cover_kind != "none" => container(
-            column![
-                cover(app, track, 300.0),
-                text(app.t(Key::LyricsNotFound))
-                    .size(14)
-                    .color(app.palette.muted),
-            ]
-            .spacing(14)
-            .align_x(Alignment::Center),
-        )
-        .width(Length::Fixed(380.0))
+    row![visualizer, lyrics_panel(app)]
+        .spacing(14)
         .height(Fill)
-        .center_x(Length::Fixed(380.0))
-        .center_y(Fill)
-        .style(theme::panel(&app.palette))
-        .into(),
-        _ => container(
-            text(app.t(Key::LyricsNotFound))
-                .size(16)
-                .color(app.palette.muted),
-        )
-        .width(Length::Fixed(380.0))
-        .height(Fill)
-        .center_x(Length::Fixed(380.0))
-        .center_y(Fill)
-        .style(theme::panel(&app.palette))
-        .into(),
-    };
+        .into()
+}
 
-    row![visualizer, side].spacing(14).height(Fill).into()
+fn lyrics_panel(app: &App) -> Element<'_, Message> {
+    let mut content = column![].spacing(10).width(Fill).height(Fill);
+    let mut has_lyrics = false;
+
+    if let Some(doc) = &app.lyrics
+        && doc.has_text()
+    {
+        has_lyrics = true;
+
+        if !doc.lines.is_empty() {
+            let mut list = column![].spacing(6).width(Fill);
+
+            for (index, line) in doc.lines.iter().enumerate() {
+                let current = app.lyric_line == Some(index);
+
+                list = list.push(
+                    text(&line.text)
+                        .size(if current { 17.0 } else { 14.0 })
+                        .color(if current {
+                            app.palette.accent
+                        } else {
+                            app.palette.muted
+                        }),
+                );
+            }
+
+            content = content.push(scrollable(list).id(app.lyrics_scroll.clone()).height(Fill));
+        } else if let Some(plain) = &doc.plain {
+            content = content.push(scrollable(text(plain.as_str()).size(14)).height(Fill));
+        }
+    }
+
+    if !has_lyrics {
+        if let Some(track) = &app.current
+            && track.cover_kind != "none"
+        {
+            content = content.push(container(cover(app, track, 240.0)).center_x(Fill));
+        }
+
+        content = content.push(
+            text(app.t(Key::LyricsNotFound))
+                .size(15)
+                .color(app.palette.muted),
+        );
+    }
+
+    content = content.push(
+        button(text(app.t(Key::LoadLyrics)).size(13))
+            .on_press(Message::PickLyrics)
+            .padding([8, 14])
+            .style(theme::ghost_button(&app.palette)),
+    );
+
+    container(content)
+        .width(Length::Fixed(380.0))
+        .height(Fill)
+        .padding(18)
+        .style(theme::panel(&app.palette))
+        .into()
 }
 
 fn queue_view(app: &App) -> Element<'_, Message> {
@@ -1323,7 +1915,12 @@ fn queue_view(app: &App) -> Element<'_, Message> {
     }
 
     for (index, track) in app.queue.iter().enumerate() {
-        list = list.push(track_row(app, track, Message::QueuePressed(index)));
+        list = list.push(track_row(
+            app,
+            track,
+            Message::QueuePressed(index),
+            ListKind::Queue,
+        ));
     }
 
     container(scrollable(list))
@@ -1353,6 +1950,19 @@ fn settings_view(app: &App) -> Element<'_, Message> {
     .padding([8, 16])
     .style(theme::ghost_button(&app.palette));
 
+    let dislike = button(text(format!(
+        "{}: {}",
+        app.t(Key::DislikeMode),
+        if app.settings.dislike_mode == "exclude" {
+            app.t(Key::ExcludeDisliked)
+        } else {
+            app.t(Key::PlayLess)
+        }
+    )))
+    .on_press(Message::ToggleDislikeMode)
+    .padding([8, 16])
+    .style(theme::ghost_button(&app.palette));
+
     let add = button(text(app.t(Key::AddFolder)))
         .on_press(Message::PickFolder)
         .padding([8, 16])
@@ -1373,6 +1983,7 @@ fn settings_view(app: &App) -> Element<'_, Message> {
             text(app.t(Key::Settings)).size(32),
             language,
             hotkeys,
+            dislike,
             folders,
             add,
             text(app.t(Key::SettingsHint))
@@ -1389,6 +2000,14 @@ fn settings_view(app: &App) -> Element<'_, Message> {
     .padding(24)
     .style(theme::panel(&app.palette))
     .into()
+}
+
+fn queue_start(tracks: &[Track], index: usize) -> usize {
+    tracks
+        .iter()
+        .take(index.min(tracks.len()))
+        .filter(|track| !track.missing)
+        .count()
 }
 
 fn format_duration(milliseconds: u64) -> String {

@@ -4,16 +4,16 @@
 pub const SKIP_WINDOW: std::time::Duration = std::time::Duration::from_secs(30);
 
 const MIN_WEIGHT: f64 = 0.02;
-const MAX_WEIGHT: f64 = 2.0;
+const NEUTRAL_WEIGHT: f64 = 1.0;
 
 /// Skipping early makes a track rarer.
 pub fn on_skip(weight: f64) -> f64 {
     (weight * 0.5).max(MIN_WEIGHT)
 }
 
-/// Finishing a track slowly brings it back.
+/// Finishing a track slowly brings it back, never above neutral.
 pub fn on_finish(weight: f64) -> f64 {
-    (weight * 1.05).min(MAX_WEIGHT)
+    (weight * 1.05).min(NEUTRAL_WEIGHT)
 }
 
 /// Dislike drops the weight hard, but not to zero unless the mode says so.
@@ -56,7 +56,7 @@ mod tests {
     #[test]
     fn finishing_raises_weight_up_to_the_cap() {
         assert!(on_finish(0.5) > 0.5);
-        assert_eq!(on_finish(2.0), MAX_WEIGHT);
+        assert_eq!(on_finish(2.0), 1.0);
     }
 
     #[test]

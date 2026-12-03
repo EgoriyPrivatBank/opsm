@@ -1,7 +1,7 @@
 //! Audio engine: owns the output device and the current player on its own
 //! thread, so the UI never blocks on the disk or the sound card.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -35,6 +35,10 @@ pub enum Command {
     SetWeight {
         path: PathBuf,
         weight: f64,
+    },
+    SetDisliked {
+        path: PathBuf,
+        disliked: bool,
     },
     SetExcludeDisliked(bool),
     SwitchDevice(String),
@@ -162,8 +166,15 @@ impl Audio {
     fn handle(&mut self, command: Command) -> bool {
         match command {
             Command::SetQueue { tracks, start } => {
-                self.count_user_switch();
+                let before = self.queue.current_path().map(PathBuf::from);
                 self.queue.set_tracks(tracks, start);
+
+                if let Some(path) = before
+                    && self.queue.current_path() != Some(path.as_path())
+                {
+                    self.count_user_switch(&path);
+                }
+
                 self.start_current(Duration::ZERO, true);
             }
             Command::Play => match &self.player {
@@ -210,10 +221,18 @@ impl Audio {
                 self.emit_state();
             }
             Command::Next => {
-                self.count_user_switch();
+                let before = self.queue.current_path().map(PathBuf::from);
+                let advanced = self.queue.next(false).is_some();
                 let play = self.playback_after_selection();
 
-                if self.queue.next(false).is_some() {
+                if let Some(path) = before
+                    && advanced
+                    && self.queue.current_path() != Some(path.as_path())
+                {
+                    self.count_user_switch(&path);
+                }
+
+                if advanced {
                     self.start_current(Duration::ZERO, play);
                 } else {
                     self.player = None;
@@ -223,10 +242,18 @@ impl Audio {
                 }
             }
             Command::Previous => {
-                self.count_user_switch();
+                let before = self.queue.current_path().map(PathBuf::from);
+                let changed = self.queue.previous().is_some();
                 let play = self.playback_after_selection();
 
-                if self.queue.previous().is_some() {
+                if let Some(path) = before
+                    && changed
+                    && self.queue.current_path() != Some(path.as_path())
+                {
+                    self.count_user_switch(&path);
+                }
+
+                if changed {
                     self.start_current(Duration::ZERO, play);
                 }
             }
@@ -258,6 +285,9 @@ impl Audio {
             }
             Command::SetWeight { path, weight } => {
                 self.queue.set_weight(&path, weight);
+            }
+            Command::SetDisliked { path, disliked } => {
+                self.queue.set_disliked(&path, disliked);
             }
             Command::SetExcludeDisliked(exclude) => {
                 self.queue.set_exclude_disliked(exclude);
@@ -314,8 +344,8 @@ impl Audio {
     }
 
     /// A user switch inside the first 30 seconds lowers the weight.
-    fn count_user_switch(&self) {
-        let (Some(path), Some(player)) = (self.queue.current_path(), self.player.as_ref()) else {
+    fn count_user_switch(&self, path: &Path) {
+        let Some(player) = self.player.as_ref() else {
             return;
         };
 

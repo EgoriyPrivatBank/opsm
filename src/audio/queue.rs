@@ -37,6 +37,7 @@ pub struct Queue {
     exclude_disliked: bool,
     /// Shuffle visit order; the last element is the current track.
     history: Vec<usize>,
+    visited: Vec<bool>,
     seed: u64,
 }
 
@@ -56,11 +57,27 @@ impl Queue {
             Some(start.min(self.tracks.len() - 1))
         };
         self.history = self.current.into_iter().collect();
+        self.visited = vec![false; self.tracks.len()];
+
+        if let Some(current) = self.current {
+            self.visited[current] = true;
+        }
     }
 
     pub fn set_shuffle(&mut self, shuffle: bool) {
         self.shuffle = shuffle;
         self.history = self.current.into_iter().collect();
+        self.visited = vec![false; self.tracks.len()];
+
+        if let Some(current) = self.current {
+            self.visited[current] = true;
+        }
+    }
+
+    pub fn set_disliked(&mut self, path: &Path, disliked: bool) {
+        if let Some(track) = self.tracks.iter_mut().find(|track| track.path == path) {
+            track.disliked = disliked;
+        }
     }
 
     pub fn set_repeat(&mut self, repeat: Repeat) {
@@ -123,8 +140,17 @@ impl Queue {
                 return None;
             }
 
+            if self.repeat != Repeat::All && candidates.iter().all(|&index| self.visited[index]) {
+                return None;
+            }
+
+            if self.repeat == Repeat::All && candidates.iter().all(|&index| self.visited[index]) {
+                self.visited.fill(false);
+            }
+
             let index = self.pick_weighted(&candidates);
             self.current = Some(index);
+            self.visited[index] = true;
             self.history.push(index);
 
             return self.current;
@@ -273,6 +299,7 @@ mod tests {
     fn shuffle_is_not_fixed_to_list_order() {
         let mut queue = Queue::new();
         queue.set_shuffle(true);
+        queue.set_repeat(Repeat::All);
         queue.set_tracks(tracks(5), 0);
 
         let mut first_picks = HashSet::new();
@@ -288,6 +315,7 @@ mod tests {
     fn shuffle_visits_every_track() {
         let mut queue = Queue::new();
         queue.set_shuffle(true);
+        queue.set_repeat(Repeat::All);
         queue.set_tracks(tracks(5), 3);
 
         let mut seen = HashSet::new();
@@ -339,6 +367,7 @@ mod tests {
     fn shuffle_with_zero_weights_is_uniform() {
         let mut queue = Queue::new();
         queue.set_shuffle(true);
+        queue.set_repeat(Repeat::All);
 
         let zero: Vec<QueueTrack> = (0..5)
             .map(|index| QueueTrack {
@@ -393,9 +422,35 @@ mod tests {
     }
 
     #[test]
+    fn shuffle_stops_after_every_track_when_repeat_off() {
+        let mut queue = Queue::new();
+        queue.set_shuffle(true);
+        queue.set_tracks(tracks(3), 0);
+
+        assert!(queue.next(false).is_some());
+        assert!(queue.next(false).is_some());
+        assert_eq!(queue.next(false), None);
+    }
+
+    #[test]
+    fn dislike_update_reaches_shuffle() {
+        let mut queue = Queue::new();
+        queue.set_shuffle(true);
+        queue.set_repeat(Repeat::All);
+        queue.set_exclude_disliked(true);
+        queue.set_tracks(tracks(2), 0);
+        queue.set_disliked(Path::new("track1.mp3"), true);
+
+        for _ in 0..100 {
+            assert_eq!(queue.next(false), Some(0));
+        }
+    }
+
+    #[test]
     fn weight_update_is_used_by_next_pick() {
         let mut queue = Queue::new();
         queue.set_shuffle(true);
+        queue.set_repeat(Repeat::All);
 
         let mut tracks = tracks(2);
         tracks[1].weight = 0.0;
