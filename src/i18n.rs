@@ -85,6 +85,7 @@ pub enum Key {
     LoadLyrics,
     FileMissing,
     PlaylistNameRequired,
+    LyricsHint,
 }
 
 pub fn text(lang: Lang, key: Key) -> &'static str {
@@ -156,6 +157,7 @@ fn ru(key: Key) -> &'static str {
         Key::LoadLyrics => "Загрузить текст вручную",
         Key::FileMissing => "Файл не найден",
         Key::PlaylistNameRequired => "Введите название плейлиста",
+        Key::LyricsHint => "Положите .lrc рядом с треком или загрузите вручную",
     }
 }
 
@@ -221,5 +223,6 @@ fn en(key: Key) -> &'static str {
         Key::LoadLyrics => "Load lyrics manually",
         Key::FileMissing => "File not found",
         Key::PlaylistNameRequired => "Enter a playlist name",
+        Key::LyricsHint => "Put an .lrc next to the track or load one manually",
     }
 }

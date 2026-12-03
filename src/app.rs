@@ -1129,14 +1129,18 @@ fn title_bar(app: &App) -> Element<'_, Message> {
     ]
     .spacing(6);
 
-    let bar = row![search, window_buttons]
+    let grip = mouse_area(
+        container(text("⠿").size(16).color(app.palette.muted))
+            .padding([10, 6])
+            .center_y(Length::Fixed(40.0)),
+    )
+    .interaction(iced::mouse::Interaction::Grab)
+    .on_press(Message::WindowDrag);
+
+    row![grip, search, window_buttons]
         .spacing(12)
         .align_y(Alignment::Center)
-        .width(Fill);
-
-    mouse_area(bar)
-        .interaction(iced::mouse::Interaction::Grab)
-        .on_press(Message::WindowDrag)
+        .width(Fill)
         .into()
 }
 
@@ -1648,6 +1652,12 @@ fn now_playing_card(app: &App) -> Element<'_, Message> {
         .unwrap_or(0.0);
 
     let playing = app.playback.as_ref().is_some_and(|state| state.playing);
+    let shuffle = app.playback.as_ref().is_some_and(|state| state.shuffle);
+    let repeat = app
+        .playback
+        .as_ref()
+        .map(|state| state.repeat)
+        .unwrap_or_default();
 
     let progress = slider(0.0..=duration.max(1.0), position, Message::SeekChanged)
         .on_release(Message::SeekCommit);
@@ -1669,11 +1679,11 @@ fn now_playing_card(app: &App) -> Element<'_, Message> {
                 text(format_duration((duration * 1000.0) as u64)).size(12),
             ],
             row![
-                transport_button(app, "🔀", Message::Shuffle),
+                toggle_button(app, "🔀", Message::Shuffle, shuffle),
                 transport_button(app, "⏮", Message::Previous),
                 play_button(app, playing),
                 transport_button(app, "⏭", Message::Next),
-                transport_button(app, "🔁", Message::CycleRepeat),
+                repeat_button(app, repeat),
             ]
             .spacing(10)
             .align_y(Alignment::Center),
@@ -1742,6 +1752,12 @@ fn player_bar(app: &App) -> Element<'_, Message> {
         .unwrap_or(app.t(Key::UnknownArtist));
 
     let playing = app.playback.as_ref().is_some_and(|state| state.playing);
+    let shuffle = app.playback.as_ref().is_some_and(|state| state.shuffle);
+    let repeat = app
+        .playback
+        .as_ref()
+        .map(|state| state.repeat)
+        .unwrap_or_default();
 
     let position = app
         .pending_seek
@@ -1786,15 +1802,12 @@ fn player_bar(app: &App) -> Element<'_, Message> {
             ]
             .width(Fill),
             row![
-                transport_button(app, "🔀", Message::Shuffle),
+                toggle_button(app, "🔀", Message::Shuffle, shuffle),
                 transport_button(app, "⏮", Message::Previous),
                 play_button(app, playing),
                 transport_button(app, "⏭", Message::Next),
-                transport_button(app, "🔁", Message::CycleRepeat),
-                button(text("🎚").size(16))
-                    .on_press(Message::ToggleEq)
-                    .padding(6)
-                    .style(theme::tab(&app.palette, app.eq_open)),
+                repeat_button(app, repeat),
+                toggle_button(app, "🎚", Message::ToggleEq, app.eq_open),
                 transport_button(app, "📝", Message::OpenNowPlaying),
                 transport_button(app, "🎮", Message::Pump),
             ]
@@ -1838,6 +1851,29 @@ fn transport_button<'a>(
         .padding(6)
         .style(theme::ghost_button(&app.palette))
         .into()
+}
+
+fn toggle_button<'a>(
+    app: &'a App,
+    glyph: &'static str,
+    message: Message,
+    active: bool,
+) -> Element<'a, Message> {
+    button(text(glyph).size(16))
+        .on_press(message)
+        .padding(6)
+        .style(theme::tab(&app.palette, active))
+        .into()
+}
+
+fn repeat_button(app: &App, repeat: Repeat) -> Element<'_, Message> {
+    let (glyph, active) = match repeat {
+        Repeat::One => ("🔂", true),
+        Repeat::All => ("🔁", true),
+        Repeat::Off => ("🔁", false),
+    };
+
+    toggle_button(app, glyph, Message::CycleRepeat, active)
 }
 
 fn cover<'a>(app: &'a App, track: &Track, size: f32) -> Element<'a, Message> {
@@ -1925,8 +1961,17 @@ fn now_playing_view(app: &App) -> Element<'_, Message> {
         .padding(24)
         .style(theme::panel(&app.palette));
 
-    row![visualizer, lyrics_panel(app)]
+    let main = column![
+        text(app.t(Key::NowPlaying)).size(38),
+        row![visualizer, lyrics_panel(app)].spacing(14).height(Fill),
+    ]
+    .spacing(14)
+    .width(Fill)
+    .height(Fill);
+
+    row![sidebar(app), main]
         .spacing(14)
+        .width(Fill)
         .height(Fill)
         .into()
 }
@@ -1973,6 +2018,11 @@ fn lyrics_panel(app: &App) -> Element<'_, Message> {
         content = content.push(
             text(app.t(Key::LyricsNotFound))
                 .size(15)
+                .color(app.palette.muted),
+        );
+        content = content.push(
+            text(app.t(Key::LyricsHint))
+                .size(12)
                 .color(app.palette.muted),
         );
     }

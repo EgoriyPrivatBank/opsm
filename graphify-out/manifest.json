@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "src/app.rs": {
-    "mtime": 1796262408.4789398,
-    "seen": 1796263074.9827409,
-    "ast_hash": "23af81921ee3a3ec09c5b08c22ef03ab",
+    "mtime": 1796288327.7214167,
+    "seen": 1796288800.5588486,
+    "ast_hash": "ac74f238968ccca847d171144b33d2de",
     "semantic_hash": ""
   },
   "src/audio/crossfade.rs": {
@@ -342,9 +342,9 @@
     "semantic_hash": ""
   },
   "openspec/specs/ui-shell/spec.md": {
-    "mtime": 1796263068.6780033,
-    "seen": 1796263074.9828744,
-    "ast_hash": "bd6c6c3c8d3ec43fa5ecdcf46e0162f9",
+    "mtime": 1796288794.3569255,
+    "seen": 1796288800.5589888,
+    "ast_hash": "c63f6730b59169105e631ecd7cb22b07",
     "semantic_hash": ""
   },
   "openspec/changes/library-core/.openspec.yaml": {
@@ -432,9 +432,9 @@
     "semantic_hash": ""
   },
   "src/i18n.rs": {
-    "mtime": 1796261163.8382626,
-    "seen": 1796261284.0475323,
-    "ast_hash": "d05dac205a8fe3e9828fc76defb4305b",
+    "mtime": 1796288320.0935042,
+    "seen": 1796288800.5588672,
+    "ast_hash": "bf3d250e841d39c4332fb81f695c7202",
     "semantic_hash": ""
   },
   "src/settings.rs": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "docs/status.md": {
-    "mtime": 1796263065.7183063,
-    "seen": 1796263074.9828007,
-    "ast_hash": "c99db925b739046f62fd19d3821094d9",
+    "mtime": 1796288791.607831,
+    "seen": 1796288800.5589085,
+    "ast_hash": "c8c7fe277df50b7352f1f823f5e21dbd",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-03-stage5-playlists-weights-lyrics/design.md": {
@@ -579,6 +579,36 @@
     "mtime": 1796263065.6854768,
     "seen": 1796263074.982839,
     "ast_hash": "801e8b3f059c4c82a28281c3b546241c",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-ui-search-nav-state/.openspec.yaml": {
+    "mtime": 1796288278.7458653,
+    "seen": 1796288800.5588374,
+    "ast_hash": "1a9fe0e187de49f5daacd00a229e320b",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-ui-search-nav-state/design.md": {
+    "mtime": 1796288292.0072262,
+    "seen": 1796288800.5589488,
+    "ast_hash": "8b6d469bb4efb0cd76797f555027f36a",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-ui-search-nav-state/proposal.md": {
+    "mtime": 1796288286.0294464,
+    "seen": 1796288800.5589504,
+    "ast_hash": "fee4fee0a193dcfe418cebfaab263cca",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-ui-search-nav-state/specs/ui-shell/spec.md": {
+    "mtime": 1796288286.0604742,
+    "seen": 1796288800.5589516,
+    "ast_hash": "b9ce83ee7eaf222f73386aceaa830bc4",
+    "semantic_hash": ""
+  },
+  "openspec/changes/archive/2026-12-03-ui-search-nav-state/tasks.md": {
+    "mtime": 1796288791.5687954,
+    "seen": 1796288800.558953,
+    "ast_hash": "1bf243b75165945bf8fe85c6f38d3eca",
     "semantic_hash": ""
   }
 }
