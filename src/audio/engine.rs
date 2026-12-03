@@ -1,6 +1,7 @@
 //! Audio engine: owns the output device and the current player on its own
 //! thread, so the UI never blocks on the disk or the sound card.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -48,6 +49,11 @@ pub enum Command {
         enabled: bool,
         gains: [f32; 10],
     },
+    SetReplayGain {
+        path: PathBuf,
+        gain: f32,
+        peak: f32,
+    },
     SwitchDevice(String),
     Shutdown,
 }
@@ -77,6 +83,11 @@ pub enum Event {
     Played {
         path: PathBuf,
         completed: bool,
+    },
+    ReplayGain {
+        path: PathBuf,
+        gain: f32,
+        peak: f32,
     },
     Error(String),
 }
@@ -169,6 +180,7 @@ struct Audio {
     eq: Arc<EqShared>,
     spectrum: Arc<Spectrum>,
     gain_factor: f32,
+    analyzed: HashSet<String>,
 }
 
 impl Audio {
@@ -187,6 +199,7 @@ impl Audio {
             eq,
             spectrum,
             gain_factor: 1.0,
+            analyzed: HashSet::new(),
         }
     }
 
@@ -322,6 +335,16 @@ impl Audio {
             Command::SetEq { enabled, gains } => {
                 self.eq.set(&EqSettings { enabled, gains });
             }
+            Command::SetReplayGain { path, gain, peak } => {
+                let current = self.queue.current_path() == Some(path.as_path());
+                self.queue.set_replay_gain(&path, gain, peak);
+
+                if current {
+                    self.gain_factor = replay_factor(gain, Some(peak));
+                    self.apply_volume();
+                    self.emit_state();
+                }
+            }
             Command::SwitchDevice(name) => {
                 self.switch_device(&name);
             }
@@ -409,6 +432,25 @@ impl Audio {
 
             match source::open(&path) {
                 Ok(decoded) => {
+                    if let Some(needed) = self.queue.current_needs_gain() {
+                        let key = needed.to_string_lossy().into_owned();
+
+                        if self.analyzed.insert(key) {
+                            let events = self.events.clone();
+                            let _ = thread::Builder::new()
+                                .name(String::from("opsm-replaygain"))
+                                .spawn(move || {
+                                    if let Some((gain, peak)) = analyze_replay_gain(&needed) {
+                                        let _ = events.send(Event::ReplayGain {
+                                            path: needed,
+                                            gain,
+                                            peak,
+                                        });
+                                    }
+                                });
+                        }
+                    }
+
                     let duration = decoded.total_duration();
                     let Some(sink) = &self.sink else {
                         return false;
@@ -589,6 +631,36 @@ pub fn replay_factor(gain_db: f32, peak: Option<f32>) -> f32 {
     }
 }
 
+fn analyze_replay_gain(path: &Path) -> Option<(f32, f32)> {
+    let decoded = source::open(path).ok()?;
+    let mut sum = 0.0f64;
+    let mut peak = 0.0f32;
+    let mut count = 0u64;
+
+    for sample in decoded {
+        peak = peak.max(sample.abs());
+        sum += (sample as f64) * (sample as f64);
+        count += 1;
+    }
+
+    if count == 0 {
+        return None;
+    }
+
+    let rms = (sum / count as f64).sqrt() as f32;
+
+    Some((gain_from_rms(rms), peak))
+}
+
+/// Target -18 dBFS, clamped to a sane ±12 dB.
+fn gain_from_rms(rms: f32) -> f32 {
+    if rms <= 1e-4 {
+        0.0
+    } else {
+        (-18.0 - 20.0 * rms.log10()).clamp(-12.0, 12.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -608,5 +680,12 @@ mod tests {
     #[test]
     fn zero_gain_is_neutral() {
         assert_eq!(replay_factor(0.0, None), 1.0);
+    }
+
+    #[test]
+    fn rms_gain_targets_minus_eighteen_db() {
+        assert_eq!(gain_from_rms(1.0), -12.0);
+        assert!((gain_from_rms(0.5) + 11.98).abs() < 0.1);
+        assert_eq!(gain_from_rms(0.0), 0.0);
     }
 }

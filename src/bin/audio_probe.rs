@@ -143,6 +143,10 @@ fn print_event(event: &Event) {
             file_name(path),
             if *completed { "finished" } else { "skipped" }
         ),
+        Event::ReplayGain { path, gain, peak } => println!(
+            "replaygain: {} {gain:+.1} dB peak {peak:.3}",
+            file_name(path)
+        ),
         Event::State(PlaybackState {
             playing,
             position,

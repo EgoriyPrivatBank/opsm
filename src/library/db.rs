@@ -14,7 +14,7 @@ use crate::smart::weights;
 
 const TRACK_COLUMNS: &str = "id, path, title, artist, album, genre, year, duration_ms, added_at,
      cover_kind, cover_ref, weight, weight_changed_at, favorite, disliked, lyrics_path,
-     replay_gain, replay_peak";
+     replay_gain, replay_peak, replay_checked";
 
 pub struct Db {
     connection: Connection,
@@ -79,7 +79,8 @@ impl Db {
                     disliked INTEGER NOT NULL DEFAULT 0,
                     lyrics_path TEXT,
                     replay_gain REAL,
-                    replay_peak REAL
+                    replay_peak REAL,
+                    replay_checked INTEGER NOT NULL DEFAULT 0
                  );
                  CREATE INDEX IF NOT EXISTS tracks_artist ON tracks(artist);
                  CREATE INDEX IF NOT EXISTS tracks_album ON tracks(album);
@@ -124,6 +125,7 @@ impl Db {
             ("lyrics_path", "TEXT"),
             ("replay_gain", "REAL"),
             ("replay_peak", "REAL"),
+            ("replay_checked", "INTEGER NOT NULL DEFAULT 0"),
         ];
 
         let transaction = self
@@ -185,8 +187,9 @@ impl Db {
                 .execute(
                     "INSERT INTO tracks
                         (path, title, artist, album, genre, year, duration_ms, added_at,
-                         mtime, size, search_key, cover_kind, cover_ref, replay_gain, replay_peak)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+                         mtime, size, search_key, cover_kind, cover_ref, replay_gain, replay_peak,
+                        replay_checked)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
                      ON CONFLICT(path) DO UPDATE SET
                         title = excluded.title,
                         artist = excluded.artist,
@@ -200,7 +203,8 @@ impl Db {
                         cover_kind = excluded.cover_kind,
                         cover_ref = excluded.cover_ref,
                         replay_gain = excluded.replay_gain,
-                        replay_peak = excluded.replay_peak",
+                        replay_peak = excluded.replay_peak,
+                        replay_checked = excluded.replay_checked",
                     params![
                         input.path,
                         input.title,
@@ -217,6 +221,7 @@ impl Db {
                         input.cover_ref,
                         input.replay_gain,
                         input.replay_peak,
+                        i64::from(input.replay_checked),
                     ],
                 )
                 .map_err(|error| error.to_string())?;
@@ -437,7 +442,7 @@ impl Db {
                         COALESCE(t.added_at, 0), COALESCE(t.cover_kind, 'none'), t.cover_ref,
                         COALESCE(t.weight, 1.0), COALESCE(t.weight_changed_at, 0),
                         COALESCE(t.favorite, 0), COALESCE(t.disliked, 0), t.lyrics_path,
-                        t.replay_gain, t.replay_peak,
+                        t.replay_gain, t.replay_peak, COALESCE(t.replay_checked, 0),
                         t.id IS NULL
                  FROM playlist_items i
                  LEFT JOIN tracks t ON t.path = i.path
@@ -466,7 +471,8 @@ impl Db {
                     lyrics_path: row.get(15)?,
                     replay_gain: row.get(16)?,
                     replay_peak: row.get(17)?,
-                    missing: row.get::<_, i64>(18)? != 0,
+                    replay_checked: row.get::<_, i64>(18)? != 0,
+                    missing: row.get::<_, i64>(19)? != 0,
                 })
             })
             .map_err(|error| error.to_string())?;
@@ -518,6 +524,18 @@ impl Db {
             .execute(
                 "UPDATE tracks SET lyrics_path = ?1 WHERE path = ?2",
                 params![lyrics_path, path],
+            )
+            .map_err(|error| error.to_string())?;
+
+        self.track_by_path(path)
+    }
+
+    pub fn set_replay_gain(&mut self, path: &str, gain: f32, peak: f32) -> Result<Track, String> {
+        self.connection
+            .execute(
+                "UPDATE tracks SET replay_gain = ?1, replay_peak = ?2, replay_checked = 1
+                 WHERE path = ?3",
+                params![gain, peak, path],
             )
             .map_err(|error| error.to_string())?;
 
@@ -682,6 +700,7 @@ fn track_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {
         lyrics_path: row.get(15)?,
         replay_gain: row.get(16)?,
         replay_peak: row.get(17)?,
+        replay_checked: row.get::<_, i64>(18)? != 0,
         missing: false,
     })
 }
@@ -929,6 +948,11 @@ pub fn run(
                     send_track(db.set_lyrics_path(&path, lyrics_path.as_deref()), &events);
                 }
             }
+            DbCommand::SetReplayGain { path, gain, peak } => {
+                if db.track_by_path(&path).is_ok() {
+                    send_track(db.set_replay_gain(&path, gain, peak), &events);
+                }
+            }
             DbCommand::Shutdown => break,
         }
     }
@@ -986,6 +1010,7 @@ mod tests {
             cover_ref: None,
             replay_gain: None,
             replay_peak: None,
+            replay_checked: false,
         }
     }
 

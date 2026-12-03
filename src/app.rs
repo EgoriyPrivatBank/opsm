@@ -742,6 +742,7 @@ impl App {
                 disliked: track.disliked,
                 replay_gain: track.replay_gain,
                 replay_peak: track.replay_peak,
+                replay_checked: track.replay_checked,
             })
             .collect()
     }
@@ -791,6 +792,14 @@ impl App {
             path: PathBuf::from(&track.path),
             disliked: track.disliked,
         });
+
+        if let Some(gain) = track.replay_gain {
+            self.send(Command::SetReplayGain {
+                path: PathBuf::from(&track.path),
+                gain,
+                peak: track.replay_peak.unwrap_or(0.0),
+            });
+        }
     }
 
     fn request_lyrics(&mut self) -> Option<Task<Message>> {
@@ -868,6 +877,15 @@ impl App {
                                 } else {
                                     PlayEvent::Skip
                                 },
+                            );
+                        }
+                    }
+                    AudioEvent::ReplayGain { path, gain, peak } => {
+                        if let Some(library) = &self.library {
+                            library.set_replay_gain(
+                                path.to_string_lossy().into_owned(),
+                                gain,
+                                peak,
                             );
                         }
                     }

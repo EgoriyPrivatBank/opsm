@@ -18,6 +18,7 @@ pub struct QueueTrack {
     pub disliked: bool,
     pub replay_gain: Option<f32>,
     pub replay_peak: Option<f32>,
+    pub replay_checked: bool,
 }
 
 impl QueueTrack {
@@ -28,6 +29,7 @@ impl QueueTrack {
             disliked: false,
             replay_gain: None,
             replay_peak: None,
+            replay_checked: false,
         }
     }
 }
@@ -128,6 +130,21 @@ impl Queue {
         let track = self.tracks.get(self.current?)?;
 
         track.replay_gain.map(|gain| (gain, track.replay_peak))
+    }
+
+    /// Path that still needs a background ReplayGain calculation.
+    pub fn current_needs_gain(&self) -> Option<PathBuf> {
+        let track = self.tracks.get(self.current?)?;
+
+        (track.replay_gain.is_none() && !track.replay_checked).then(|| track.path.clone())
+    }
+
+    pub fn set_replay_gain(&mut self, path: &Path, gain: f32, peak: f32) {
+        if let Some(track) = self.tracks.iter_mut().find(|track| track.path == path) {
+            track.replay_gain = Some(gain);
+            track.replay_peak = Some(peak);
+            track.replay_checked = true;
+        }
     }
 
     pub fn next(&mut self, auto_advance: bool) -> Option<usize> {
@@ -386,6 +403,7 @@ mod tests {
                 disliked: false,
                 replay_gain: None,
                 replay_peak: None,
+                replay_checked: false,
             })
             .collect();
         queue.set_tracks(zero, 0);

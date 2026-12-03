@@ -29,6 +29,7 @@ pub struct Track {
     pub lyrics_path: Option<String>,
     pub replay_gain: Option<f32>,
     pub replay_peak: Option<f32>,
+    pub replay_checked: bool,
     /// Set for a playlist entry whose file is no longer in the library.
     pub missing: bool,
 }
@@ -64,6 +65,7 @@ pub struct TrackInput {
     pub cover_ref: Option<String>,
     pub replay_gain: Option<f32>,
     pub replay_peak: Option<f32>,
+    pub replay_checked: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,6 +185,11 @@ pub enum DbCommand {
     SetLyricsPath {
         path: String,
         lyrics_path: Option<String>,
+    },
+    SetReplayGain {
+        path: String,
+        gain: f32,
+        peak: f32,
     },
     Albums,
     Artists,
@@ -322,6 +329,12 @@ impl Library {
         let _ = self
             .commands
             .send(DbCommand::SetLyricsPath { path, lyrics_path });
+    }
+
+    pub fn set_replay_gain(&self, path: String, gain: f32, peak: f32) {
+        let _ = self
+            .commands
+            .send(DbCommand::SetReplayGain { path, gain, peak });
     }
 
     pub fn events(&self) -> &Receiver<LibraryEvent> {
