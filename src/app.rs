@@ -2950,7 +2950,8 @@ fn player_bar(app: &App) -> Element<'_, Message> {
     let progress = slider(0.0..=duration.max(1.0), position, Message::SeekChanged)
         .on_release(Message::SeekCommit);
 
-    let volume = slider(0.0..=1.0, app.settings.volume, Message::VolumeChanged);
+    // Шаг 1 %: без него iced округляет движение ползунка до конца диапазона.
+    let volume = slider(0.0..=1.0, app.settings.volume, Message::VolumeChanged).step(0.01_f32);
 
     container(
         row![
@@ -2995,7 +2996,7 @@ fn player_bar(app: &App) -> Element<'_, Message> {
                         .style(theme::ghost_button(&app.palette)),
                 )
                 .id(Id::new("player-mute")),
-                container(volume).width(120),
+                container(volume).id(Id::new("volume-slider")).width(120),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
@@ -3860,6 +3861,33 @@ mod tests {
             "the sidebar must be on the right, at {} and the content at {}",
             sidebar.bounds().x,
             header.bounds().x
+        );
+    }
+
+    #[test]
+    fn volume_slider_uses_small_step() {
+        let mut app = App::for_tests();
+        app.settings.volume = 0.0;
+        let window = window::Id::unique();
+
+        let mut simulator = iced_test::Simulator::new(view(&app, window));
+        let slider = simulator
+            .find(iced_test::selector::id("volume-slider"))
+            .expect("the player bar must expose the volume slider");
+        simulator.point_at(slider.bounds().center());
+        simulator.simulate(iced_test::simulator::click());
+
+        let value = simulator
+            .into_messages()
+            .find_map(|message| match message {
+                Message::VolumeChanged(value) => Some(value),
+                _ => None,
+            })
+            .expect("a click on the slider must change the volume");
+
+        assert!(
+            (0.3..=0.7).contains(&value),
+            "a click in the middle of the slider must give about 50 %, not {value}"
         );
     }
 }
