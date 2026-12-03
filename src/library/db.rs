@@ -455,7 +455,7 @@ impl Db {
                         COALESCE(t.weight, 1.0), COALESCE(t.weight_changed_at, 0),
                         COALESCE(t.favorite, 0), COALESCE(t.disliked, 0), t.lyrics_path,
                         t.replay_gain, t.replay_peak, COALESCE(t.replay_checked, 0),
-                        t.id IS NULL
+                        t.id IS NULL OR COALESCE(t.missing, 0) = 1
                  FROM playlist_items i
                  LEFT JOIN tracks t ON t.path = i.path
                  WHERE i.playlist_id = ?1
@@ -1339,6 +1339,35 @@ mod tests {
         assert_eq!(favorites.len(), 1);
         assert!(!favorites[0].missing);
         assert!(favorites[0].favorite);
+    }
+
+    #[test]
+    fn playlist_marks_missing_after_scan() {
+        let separator = std::path::MAIN_SEPARATOR;
+        let root = std::path::PathBuf::from(format!("{separator}Music"));
+        let mut track = input("Kept", "Band", "Album");
+        track.path = format!("{separator}Music{separator}Kept.mp3");
+
+        let mut db = Db::open_in_memory().unwrap();
+        db.apply_batch(&[track.clone()]).unwrap();
+        let id = db.create_playlist("Дорога").unwrap();
+        db.add_to_playlist(id, &track.path).unwrap();
+
+        db.begin_scan(std::slice::from_ref(&root), 0).unwrap();
+        db.finish_scan(&[]).unwrap();
+
+        let tracks = db.playlist_tracks(id).unwrap();
+        assert_eq!(tracks.len(), 1);
+        assert!(
+            tracks[0].missing,
+            "a playlist item must point at the row left by the scan"
+        );
+
+        db.begin_scan(std::slice::from_ref(&root), 1).unwrap();
+        db.apply_batch(&[track]).unwrap();
+        db.finish_scan(&[]).unwrap();
+
+        assert!(!db.playlist_tracks(id).unwrap()[0].missing);
     }
 
     #[test]

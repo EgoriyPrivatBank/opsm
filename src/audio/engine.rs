@@ -1,4 +1,4 @@
-//! Audio engine: owns the output device and the current player on its own
+﻿//! Audio engine: owns the output device and the current player on its own
 //! thread, so the UI never blocks on the disk or the sound card.
 
 use std::collections::HashSet;
@@ -1353,7 +1353,7 @@ mod tests {
     }
 
     #[test]
-    fn crossfade_seek() {
+    fn crossfade_seek_targets_both_players() {
         // rodio cannot seek a player whose output is not consumed, so this only
         // checks that the seek is routed to both tracks; the decoder itself is
         // covered by `audio::equalizer::tests::wrapped_source_seeks`.

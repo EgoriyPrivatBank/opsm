@@ -44,10 +44,10 @@
 
 ## 7. Документы и проверка
 
-- [ ] 7.1 Создать `docs/bugs.md` (шаблон: шаги, ожидание, факт, тест, коммит) и `docs/manual-checks.md` (не более 5 пунктов за проход) — проверить, что оба файла заполнены для каждого исправленного бага.
-- [ ] 7.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo build --release` — все команды завершаются с кодом 0.
-- [ ] 7.3 Ревью `ponytail-review`; найденное исправлено или записано в `design.md`/`docs/status.md`.
-- [ ] 7.4 Обновить `docs/status.md` и `graphify update .`, проверить `openspec validate gui-testing --strict`.
+- [x] 7.1 Создать `docs/bugs.md` (шаблон: шаги, ожидание, факт, тест, коммит) и `docs/manual-checks.md` (не более 5 пунктов за проход) — проверить, что оба файла заполнены для каждого исправленного бага.
+- [x] 7.2 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo build --release` — все команды завершаются с кодом 0.
+- [x] 7.3 Ревью `ponytail-review`; найденное исправлено или записано в `design.md`/`docs/status.md`.
+- [x] 7.4 Обновить `docs/status.md` и `graphify update .`, проверить `openspec validate gui-testing --strict`.
 
 ## Workflow follow-up
 
