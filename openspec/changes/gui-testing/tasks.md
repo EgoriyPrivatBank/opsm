@@ -32,7 +32,7 @@
 - [x] 5.4 Меню трея на языке интерфейса; delta-спека `system-integration`, тест строк меню и исправление (`cargo test tray_language`).
 - [x] 5.5 Win+D и «Свернуть» панели задач → трей: исследовать API, при невозможности — объяснение в `docs/bugs.md` и `design.md`, ручной пункт (`cargo test`).
 - [x] 5.6 Внешний файл при активном поиске разрешается в запись библиотеки: пути идут в `DbCommand::ResolvePaths`, база ищет по всем трекам; delta-спека `music-library`, тесты `cargo test external_file_search` и `resolve_paths_uses_the_whole_library`, живая проверка.
-- [ ] 5.7 Память окна: флаг «развёрнуто» при выходе из трея со свёрнутым окном; delta-спека `settings-storage`, тест и исправление (`cargo test window_maximized_quit`).
+- [x] 5.7 Память окна: флаг «развёрнуто» при выходе из трея со свёрнутым окном: `remember_window` пишет признак и для свёрнутого снимка, размер и позиция не меняются; delta-спека `settings-storage`, тест `cargo test window_maximized_quit`, живая проверка.
 - [ ] 5.8 Взвешенный шаффл: повтор подряд; решение записать в `docs/bugs.md`, delta-спека `smart-shuffle`, тест и исправление (`cargo test shuffle_no_repeat`).
 - [ ] 5.9 «Избранное» и плейлист учитывают `sidebar = right`; delta-спека `ui-shell`, тест и исправление (`cargo test sidebar_right`).
 - [ ] 5.10 Хвосты RU/EN: непереведённые строки; delta-спека `ui-shell`, тест полноты словарей (`cargo test i18n_complete`).

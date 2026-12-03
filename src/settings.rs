@@ -136,7 +136,9 @@ impl Settings {
     }
 
     /// Stores the current window; a minimized or maximized window keeps the
-    /// normal size so it can be restored later.
+    /// normal size so it can be restored later. The maximized flag is stored in
+    /// every case: winit reports it from the last `WM_SIZE`, and quitting while
+    /// minimized must not leave a stale flag for the next start.
     pub fn remember_window(
         &mut self,
         width: f32,
@@ -145,13 +147,9 @@ impl Settings {
         maximized: bool,
         minimized: bool,
     ) {
-        if minimized {
-            return;
-        }
-
         self.window_maximized = maximized;
 
-        if maximized {
+        if minimized || maximized {
             return;
         }
 
@@ -332,7 +330,27 @@ mod tests {
     }
 
     #[test]
-    fn remember_window_skips_minimized_window() {
+    fn window_maximized_quit() {
+        // Quitting while the window is minimized must still record whether it
+        // was maximized; otherwise the next start trusts a stale flag.
+        let mut settings = windowed(1200.0, 700.0, 10.0, 10.0);
+        settings.window_maximized = true;
+
+        settings.remember_window(160.0, 28.0, Some((0.0, 900.0)), false, true);
+
+        assert!(!settings.window_maximized);
+        assert_eq!(
+            (settings.window_width, settings.window_height),
+            (1200.0, 700.0)
+        );
+        assert_eq!(
+            (settings.window_x, settings.window_y),
+            (Some(10.0), Some(10.0))
+        );
+    }
+
+    #[test]
+    fn remember_window_skips_minimized_geometry() {
         let mut settings = windowed(1200.0, 700.0, 10.0, 10.0);
         settings.window_maximized = true;
 
@@ -346,7 +364,7 @@ mod tests {
             (settings.window_x, settings.window_y),
             (Some(10.0), Some(10.0))
         );
-        assert!(settings.window_maximized);
+        assert!(!settings.window_maximized);
     }
 
     #[test]

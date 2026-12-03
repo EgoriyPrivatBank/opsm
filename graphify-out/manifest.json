@@ -438,9 +438,9 @@
     "semantic_hash": ""
   },
   "src/settings.rs": {
-    "mtime": 1796305152.0640335,
-    "seen": 1796305847.0562997,
-    "ast_hash": "ff141b1d413a9edf309d0e084c6b9148",
+    "mtime": 1796320365.267765,
+    "seen": 1796320874.2234526,
+    "ast_hash": "872c3a417ef2e3f130203ad03e9d40fc",
     "semantic_hash": ""
   },
   "src/theme.rs": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "docs/status.md": {
-    "mtime": 1796320158.7000642,
-    "seen": 1796320187.8954394,
-    "ast_hash": "04264190ec64adb95a60274d93f69e1f",
+    "mtime": 1796320644.976924,
+    "seen": 1796320874.2234995,
+    "ast_hash": "9ba670612638e4e28b5c07ed9e057910",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-03-stage5-playlists-weights-lyrics/design.md": {
@@ -762,15 +762,15 @@
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/tasks.md": {
-    "mtime": 1796320175.5293307,
-    "seen": 1796320187.8955383,
-    "ast_hash": "0412a2b082f9ab52e97d3863792aacc5",
+    "mtime": 1796320629.4116886,
+    "seen": 1796320874.2235906,
+    "ast_hash": "329bad2341b4a7d34cd439121eef5c76",
     "semantic_hash": ""
   },
   "docs/bugs.md": {
-    "mtime": 1796320127.42059,
-    "seen": 1796320187.8954234,
-    "ast_hash": "5b6136ceed9130e5e3042340793f6c6d",
+    "mtime": 1796320621.7272494,
+    "seen": 1796320874.2234824,
+    "ast_hash": "c6df2086d24a003406356131503c86f8",
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/playlists-favorites/spec.md": {
@@ -780,9 +780,9 @@
     "semantic_hash": ""
   },
   "docs/manual-checks.md": {
-    "mtime": 1796320170.254436,
-    "seen": 1796320187.895427,
-    "ast_hash": "e52cbdd8cf231acf31366997b58c1a78",
+    "mtime": 1796320625.6686716,
+    "seen": 1796320874.2234862,
+    "ast_hash": "b0b7c9f6b81373bb1017ff8579142ec9",
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/audio-playback/spec.md": {
@@ -801,6 +801,12 @@
     "mtime": 1796320131.566597,
     "seen": 1796320187.8955333,
     "ast_hash": "ae1d51848d8ea2fe778ebb19bfe92658",
+    "semantic_hash": ""
+  },
+  "openspec/changes/gui-testing/specs/settings-storage/spec.md": {
+    "mtime": 1796320617.7917266,
+    "seen": 1796320874.2235868,
+    "ast_hash": "0fe2c16711bb6e35ae78f76138b1e028",
     "semantic_hash": ""
   }
 }
