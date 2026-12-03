@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "src/app.rs": {
-    "mtime": 1796317720.3744051,
-    "seen": 1796318214.7662034,
-    "ast_hash": "bcaf80c365fbce3d69f7d2d931788cbd",
+    "mtime": 1796318697.460844,
+    "seen": 1796319091.9234767,
+    "ast_hash": "e37a4e2ef1578738ab67bcb8a343e00c",
     "semantic_hash": ""
   },
   "src/audio/crossfade.rs": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "docs/status.md": {
-    "mtime": 1796318196.5607798,
-    "seen": 1796318214.7662952,
-    "ast_hash": "e6c9f7a79daf7b1814eea6a03ba1ee1c",
+    "mtime": 1796318828.9694335,
+    "seen": 1796319091.923564,
+    "ast_hash": "ceb42b99ef550ec6b5a7944eb4826ece",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-03-stage5-playlists-weights-lyrics/design.md": {
@@ -762,15 +762,15 @@
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/tasks.md": {
-    "mtime": 1796318203.055282,
-    "seen": 1796318214.766381,
-    "ast_hash": "647b585764cf40fd7b74bd36c084edf0",
+    "mtime": 1796318867.0677068,
+    "seen": 1796319091.9236567,
+    "ast_hash": "572a4ec15736cb56497c6b85f7a83ed9",
     "semantic_hash": ""
   },
   "docs/bugs.md": {
-    "mtime": 1796318199.8962033,
-    "seen": 1796318214.7662778,
-    "ast_hash": "5c1eae2a370fdcf0baf913fe58099a6e",
+    "mtime": 1796318812.7030902,
+    "seen": 1796319091.923547,
+    "ast_hash": "88d6c4461ccc71db1bc70f98c2e7482e",
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/playlists-favorites/spec.md": {
@@ -780,9 +780,9 @@
     "semantic_hash": ""
   },
   "docs/manual-checks.md": {
-    "mtime": 1796318151.2112908,
-    "seen": 1796318214.7662818,
-    "ast_hash": "1d5a8bb84330f1a368481f56ae5fc353",
+    "mtime": 1796318808.8311875,
+    "seen": 1796319091.923551,
+    "ast_hash": "69fe86e7647e6ca43f657376a998921f",
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/audio-playback/spec.md": {
@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/system-integration/spec.md": {
-    "mtime": 1796318161.2032928,
-    "seen": 1796318214.766379,
-    "ast_hash": "278f8914c0f11ee04331c7ddd333c57b",
+    "mtime": 1796318856.6793737,
+    "seen": 1796319091.9236546,
+    "ast_hash": "604694c44019f390f46628820e7ed814",
     "semantic_hash": ""
   }
 }

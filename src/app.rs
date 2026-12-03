@@ -234,6 +234,7 @@ pub enum Message {
     SnapshotPosition(Option<iced::Point>),
     SnapshotMaximized(bool),
     SnapshotMinimized(Option<bool>),
+    MinimizeDetected(window::Id, Option<bool>),
     WindowResized(iced::Size),
     CloseRequested(window::Id),
 }
@@ -417,6 +418,12 @@ fn open_window(tracked: &mut Option<window::Id>, settings: &Settings) -> Task<Me
     open.map(Message::Opened)
 }
 
+/// Whether a minimized window should move to the tray instead of staying in
+/// the taskbar. The decision is pure so it can be tested without a desktop.
+fn should_collapse_to_tray(tray_on_minimize: bool, has_tray: bool, closing: bool) -> bool {
+    tray_on_minimize && has_tray && !closing
+}
+
 /// Un-minimizes before focusing: winit ignores focus on a minimized window.
 fn focus_existing_window(id: window::Id) -> Task<Message> {
     Task::batch([window::minimize(id, false), window::gain_focus(id)])
@@ -424,7 +431,11 @@ fn focus_existing_window(id: window::Id) -> Task<Message> {
 
 fn action_of(message: &Message) -> Option<String> {
     match message {
-        Message::Pump | Message::Spectrum | Message::Focus(false) => None,
+        Message::Pump
+        | Message::Spectrum
+        | Message::Focus(false)
+        | Message::MinimizeDetected(_, Some(false))
+        | Message::MinimizeDetected(_, None) => None,
         _ => Some(format!("{message:?}")),
     }
 }
@@ -489,6 +500,18 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             }
             app.finish_close_when_ready()
         }
+        Message::MinimizeDetected(id, Some(true)) if app.window == Some(id) => {
+            if should_collapse_to_tray(
+                app.settings.tray_on_minimize,
+                app.tray.is_some(),
+                app.pending_close.is_some(),
+            ) {
+                app.begin_close(CloseRequest::ToTray)
+            } else {
+                Task::none()
+            }
+        }
+        Message::MinimizeDetected(_, _) => Task::none(),
         Message::WindowResized(size) => {
             app.window_size = size;
             Task::none()
@@ -561,6 +584,20 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
 
             if let Some(scroll) = app.sync_lyrics() {
                 tasks.push(scroll);
+            }
+
+            // Win+D and the taskbar menu minimize the window without going
+            // through the interface, so the tray setting is checked here.
+            if should_collapse_to_tray(
+                app.settings.tray_on_minimize,
+                app.tray.is_some(),
+                app.pending_close.is_some(),
+            ) && let Some(id) = app.window
+            {
+                tasks.push(
+                    window::is_minimized(id)
+                        .map(move |minimized| Message::MinimizeDetected(id, minimized)),
+                );
             }
 
             Task::batch(tasks)
@@ -3590,6 +3627,14 @@ mod tests {
         assert!(action_of(&Message::Pump).is_none());
         assert!(action_of(&Message::Spectrum).is_none());
         assert!(action_of(&Message::Focus(false)).is_none());
+        assert!(
+            action_of(&Message::MinimizeDetected(
+                window::Id::unique(),
+                Some(false)
+            ))
+            .is_none()
+        );
+        assert!(action_of(&Message::MinimizeDetected(window::Id::unique(), None)).is_none());
 
         let detail = action_of(&Message::PlayPause).expect("action");
         assert!(detail.starts_with("PlayPause"), "{detail}");
@@ -3607,5 +3652,13 @@ mod tests {
         close.minimized = Some(Some(false));
 
         assert!(close.ready());
+    }
+
+    #[test]
+    fn system_minimize_collapses_only_with_tray_enabled() {
+        assert!(should_collapse_to_tray(true, true, false));
+        assert!(!should_collapse_to_tray(false, true, false));
+        assert!(!should_collapse_to_tray(true, false, false));
+        assert!(!should_collapse_to_tray(true, true, true));
     }
 }
