@@ -98,6 +98,90 @@ pub enum Key {
     TrayAndGames,
     TrayPlayPause,
     Quit,
+    On,
+    Off,
+    Seconds,
+}
+impl Key {
+    /// Every key, for completeness tests. A new key must be added here too.
+    pub const ALL: [Key; 76] = [
+        Key::Library,
+        Key::Playlists,
+        Key::Favorites,
+        Key::Queue,
+        Key::Settings,
+        Key::SearchPlaceholder,
+        Key::Refresh,
+        Key::Filter,
+        Key::TabAll,
+        Key::TabAlbums,
+        Key::TabArtists,
+        Key::TabGenres,
+        Key::AddFolder,
+        Key::FirstRunTitle,
+        Key::FirstRunHint,
+        Key::Scanning,
+        Key::Tracks,
+        Key::NowPlaying,
+        Key::UnknownArtist,
+        Key::UnknownAlbum,
+        Key::NoTracks,
+        Key::LyricsNotFound,
+        Key::Equalizer,
+        Key::Language,
+        Key::Hotkeys,
+        Key::Folders,
+        Key::Theme,
+        Key::GameMode,
+        Key::Volume,
+        Key::Like,
+        Key::Dislike,
+        Key::Play,
+        Key::Pause,
+        Key::Next,
+        Key::Previous,
+        Key::Shuffle,
+        Key::Repeat,
+        Key::General,
+        Key::Appearance,
+        Key::Sound,
+        Key::EmptyQueue,
+        Key::TrackTitle,
+        Key::Artist,
+        Key::Album,
+        Key::Duration,
+        Key::QueueHint,
+        Key::SettingsHint,
+        Key::NewPlaylist,
+        Key::Create,
+        Key::Rename,
+        Key::Delete,
+        Key::AddToPlaylist,
+        Key::PlaylistName,
+        Key::DislikeMode,
+        Key::PlayLess,
+        Key::ExcludeDisliked,
+        Key::EmptyPlaylist,
+        Key::LoadLyrics,
+        Key::FileMissing,
+        Key::PlaylistNameRequired,
+        Key::LyricsHint,
+        Key::EqPreset,
+        Key::EqPresetName,
+        Key::EqBypass,
+        Key::Crossfade,
+        Key::MinimizeToTray,
+        Key::WhiteList,
+        Key::BlackList,
+        Key::Notifications,
+        Key::ReloadTheme,
+        Key::TrayAndGames,
+        Key::TrayPlayPause,
+        Key::Quit,
+        Key::On,
+        Key::Off,
+        Key::Seconds,
+    ];
 }
 
 pub fn text(lang: Lang, key: Key) -> &'static str {
@@ -182,6 +266,9 @@ fn ru(key: Key) -> &'static str {
         Key::TrayAndGames => "Трей и игры",
         Key::TrayPlayPause => "Играть / Пауза",
         Key::Quit => "Выход",
+        Key::On => "вкл",
+        Key::Off => "выкл",
+        Key::Seconds => "с",
     }
 }
 
@@ -260,5 +347,57 @@ fn en(key: Key) -> &'static str {
         Key::TrayAndGames => "Tray and games",
         Key::TrayPlayPause => "Play / Pause",
         Key::Quit => "Exit",
+        Key::On => "on",
+        Key::Off => "off",
+        Key::Seconds => "s",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every key must be translated in both languages, the English dictionary
+    /// must not contain Russian leftovers, and `Key::ALL` must list every key
+    /// that the dictionaries match on.
+    #[test]
+    fn i18n_complete() {
+        let source = include_str!("i18n.rs");
+        let dictionaries = source.split("#[cfg(test)]").next().expect("source");
+
+        let mut declared = std::collections::BTreeSet::new();
+        let mut rest = dictionaries;
+        while let Some(start) = rest.find("Key::") {
+            rest = &rest[start + "Key::".len()..];
+            let name: String = rest
+                .chars()
+                .take_while(|character| character.is_ascii_alphanumeric())
+                .collect();
+            if !name.is_empty() {
+                declared.insert(name);
+            }
+        }
+
+        let listed: std::collections::BTreeSet<String> =
+            Key::ALL.iter().map(|key| format!("{key:?}")).collect();
+
+        assert_eq!(
+            listed, declared,
+            "Key::ALL must match the keys used in the dictionaries"
+        );
+
+        for key in Key::ALL {
+            let ru = text(Lang::Ru, key);
+            let en = text(Lang::En, key);
+
+            assert!(!ru.trim().is_empty(), "empty ru text for {key:?}");
+            assert!(!en.trim().is_empty(), "empty en text for {key:?}");
+            assert!(
+                !en.chars()
+                    .any(|character| character.is_alphabetic() && !character.is_ascii()),
+                "en text for {key:?} is not translated: {en}"
+            );
+            assert_ne!(ru, en, "en text for {key:?} repeats the russian one");
+        }
     }
 }

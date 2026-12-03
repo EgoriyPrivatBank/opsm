@@ -3283,7 +3283,11 @@ fn settings_view(app: &App) -> Element<'_, Message> {
     let hotkeys = button(text(format!(
         "{}: {}",
         app.t(Key::Hotkeys),
-        if app.settings.hotkeys { "on" } else { "off" }
+        if app.settings.hotkeys {
+            app.t(Key::On)
+        } else {
+            app.t(Key::Off)
+        }
     )))
     .on_press(Message::ToggleHotkeys)
     .padding([8, 16])
@@ -3294,7 +3298,7 @@ fn settings_view(app: &App) -> Element<'_, Message> {
             "{}: {} {}",
             app.t(Key::Crossfade),
             app.settings.crossfade_secs,
-            if app.lang == Lang::Ru { "с" } else { "s" }
+            app.t(Key::Seconds)
         )),
         slider(
             0.0..=settings::MAX_CROSSFADE_SECS as f32,
@@ -3309,9 +3313,9 @@ fn settings_view(app: &App) -> Element<'_, Message> {
         "{}: {}",
         app.t(Key::MinimizeToTray),
         if app.settings.tray_on_minimize {
-            "on"
+            app.t(Key::On)
         } else {
-            "off"
+            app.t(Key::Off)
         }
     )))
     .on_press(Message::ToggleTray)
@@ -3330,9 +3334,9 @@ fn settings_view(app: &App) -> Element<'_, Message> {
         "{}: {}",
         app.t(Key::Notifications),
         if app.settings.notifications {
-            "on"
+            app.t(Key::On)
         } else {
-            "off"
+            app.t(Key::Off)
         }
     )))
     .on_press(Message::ToggleNotifications)
@@ -3374,7 +3378,11 @@ fn settings_view(app: &App) -> Element<'_, Message> {
     let game_mode = button(text(format!(
         "{}: {}",
         app.t(Key::GameMode),
-        if app.game_mode { "on" } else { "off" }
+        if app.game_mode {
+            app.t(Key::On)
+        } else {
+            app.t(Key::Off)
+        }
     )))
     .on_press(Message::ToggleGameMode)
     .padding([8, 16])
