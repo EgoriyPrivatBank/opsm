@@ -3756,7 +3756,8 @@ fn playlist_menu_layer(app: &App) -> Element<'_, Message> {
         return Space::new().into();
     };
 
-    let height = menu_height(4) + 12.0;
+    let rows = if playlist.icon_path.is_some() { 4 } else { 3 };
+    let height = menu_height(rows) + 12.0;
     let origin = menu_origin(
         menu.anchor,
         app.window_size,
