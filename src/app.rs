@@ -13,6 +13,7 @@ use iced::{
     Alignment, Background, Border, Color, ContentFit, Element, Fill, Length, Subscription, Task,
     Theme, window,
 };
+use iced_aw::ContextMenu;
 
 use crate::audio::device::OutputDevice;
 use crate::audio::engine::{Command, Engine, Event as AudioEvent, PlaybackState};
@@ -94,6 +95,9 @@ pub struct App {
     tab: Tab,
     screen: Screen,
     search: String,
+    search_open: bool,
+    search_results: Vec<Track>,
+    search_generation: u64,
     sort: SortKey,
     descending: bool,
     sidebar_open: bool,
@@ -183,6 +187,10 @@ pub enum Message {
     Pump,
     Key(iced::keyboard::Event),
     SearchChanged(String),
+    SearchToggled,
+    SearchClosed,
+    SearchResults { generation: u64, rows: Vec<Track> },
+    SearchResultPressed(usize),
     TabSelected(Tab),
     ScreenSelected(Screen),
     SortChanged(SortKey),
@@ -215,6 +223,8 @@ pub enum Message {
     ToggleDislike(String),
     AddToPlaylist { playlist_id: i64, path: String },
     RemoveFromPlaylist(String),
+    QueueRemove(usize),
+    DeleteFromLibrary(String),
     PickLyrics,
     LrcPicked(Option<PathBuf>),
     LyricsLoaded { path: String, doc: LyricsDoc },
@@ -335,6 +345,9 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
         tab: Tab::All,
         screen: Screen::Library,
         search: String::new(),
+        search_open: false,
+        search_results: Vec::new(),
+        search_generation: 0,
         sort: SortKey::Artist,
         descending: false,
         sidebar_open: false,
@@ -458,7 +471,8 @@ fn action_of(message: &Message) -> Option<String> {
         | Message::Spectrum
         | Message::Focus(false)
         | Message::MinimizeDetected(_, Some(false))
-        | Message::MinimizeDetected(_, None) => None,
+        | Message::MinimizeDetected(_, None)
+        | Message::SearchResults { .. } => None,
         _ => Some(format!("{message:?}")),
     }
 }
@@ -626,12 +640,71 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             Task::batch(tasks)
         }
         Message::Key(event) => {
+            if app.search_open
+                && matches!(
+                    &event,
+                    iced::keyboard::Event::KeyPressed {
+                        key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+                        ..
+                    }
+                )
+            {
+                app.close_search();
+                return Task::none();
+            }
+
             app.handle_key(event);
             Task::none()
         }
         Message::SearchChanged(value) => {
             app.search = value;
-            app.query_tracks();
+            app.search_generation = app.search_generation.wrapping_add(1);
+            app.search_results.clear();
+
+            let query = app.search.trim().to_owned();
+            if !query.is_empty()
+                && let Some(library) = &app.library
+            {
+                library.search(query, 50, app.search_generation);
+            }
+
+            Task::none()
+        }
+        Message::SearchToggled => {
+            if app.search_open {
+                app.close_search();
+                Task::none()
+            } else {
+                app.search_open = true;
+                iced::widget::operation::focus("search")
+            }
+        }
+        Message::SearchClosed => {
+            app.close_search();
+            Task::none()
+        }
+        Message::SearchResults { generation, rows } => {
+            if generation == app.search_generation {
+                app.search_results = rows;
+            }
+            Task::none()
+        }
+        Message::SearchResultPressed(index) => {
+            let Some(track) = app.search_results.get(index).cloned() else {
+                return Task::none();
+            };
+
+            app.queue = app.search_results.clone();
+            app.current = Some(track);
+            let tracks = app.queue_tracks(&app.queue);
+            let start = queue_start(&app.queue, index);
+
+            if start < tracks.len() {
+                app.send(Command::SetQueue { tracks, start });
+                app.send(Command::Play);
+            }
+
+            app.close_search();
             Task::none()
         }
         Message::TabSelected(tab) => {
@@ -883,6 +956,43 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             if let (Some(library), Some(id)) = (&app.library, app.active_playlist) {
                 library.remove_from_playlist(id, path);
             }
+            Task::none()
+        }
+        Message::QueueRemove(index) => {
+            let current = app.current.as_ref().map(|track| track.path.clone());
+            let (queue, next) = remove_from_queue(&app.queue, index, current.as_deref());
+
+            app.queue = queue;
+            app.current = next.and_then(|index| app.queue.get(index).cloned());
+            let tracks = app.queue_tracks(&app.queue);
+
+            match next {
+                Some(start) => app.send(Command::SetQueue { tracks, start }),
+                None => {
+                    app.send(Command::Stop);
+                    app.send(Command::SetQueue { tracks, start: 0 });
+                }
+            }
+
+            Task::none()
+        }
+        Message::DeleteFromLibrary(path) => {
+            if let Some(library) = &app.library {
+                library.delete_track(path.clone());
+                library.favorites();
+
+                if let Some(id) = app.active_playlist {
+                    library.playlist_tracks(id);
+                }
+            }
+
+            app.query_tracks();
+
+            if app.current.as_ref().is_some_and(|track| track.path == path) {
+                app.send(Command::Stop);
+                app.current = None;
+            }
+
             Task::none()
         }
         Message::ToggleDislikeMode => {
@@ -1182,6 +1292,9 @@ impl App {
             tab: Tab::All,
             screen: Screen::Library,
             search: String::new(),
+            search_open: false,
+            search_results: Vec::new(),
+            search_generation: 0,
             sort: SortKey::Artist,
             descending: false,
             sidebar_open: false,
@@ -1407,10 +1520,19 @@ impl App {
         }
     }
 
+    fn close_search(&mut self) {
+        self.search_open = false;
+        self.search.clear();
+        self.search_results.clear();
+        self.search_generation = self.search_generation.wrapping_add(1);
+    }
+
     fn query_tracks(&self) {
         if let Some(library) = &self.library {
+            // The table is never filtered by the search box: its query only
+            // feeds the popup panel.
             library.tracks(TrackFilter {
-                search: self.search.clone(),
+                search: String::new(),
                 sort: self.sort,
                 descending: self.descending,
             });
@@ -1678,6 +1800,11 @@ impl App {
                     self.tracks = tracks;
                 }
                 LibraryEvent::ResolvedPaths(paths) => self.adopt_resolved_paths(paths),
+                LibraryEvent::SearchResults { generation, rows } => {
+                    if generation == self.search_generation {
+                        self.search_results = rows;
+                    }
+                }
                 LibraryEvent::Albums(albums) => self.albums = albums,
                 LibraryEvent::Artists(artists) => self.artists = artists,
                 LibraryEvent::Genres(genres) => self.genres = genres,
@@ -1940,6 +2067,10 @@ fn view(app: &App, _window: window::Id) -> Element<'_, Message> {
         .padding(14)
         .width(Fill)
         .height(Fill);
+
+    if app.search_open {
+        layout = layout.push(search_panel(app));
+    }
 
     if let Some(error) = &app.error {
         layout = layout.push(error_banner(app, error));
@@ -2244,12 +2375,37 @@ fn error_banner<'a>(app: &'a App, error: &'a str) -> Element<'a, Message> {
 }
 
 fn title_bar(app: &App) -> Element<'_, Message> {
-    let search = text_input(app.t(Key::SearchPlaceholder), &app.search)
-        .id("search")
-        .on_input(Message::SearchChanged)
-        .padding(12)
-        .width(Fill)
-        .style(theme::search(&app.palette));
+    let search: Element<'_, Message> = if app.search_open {
+        let field = text_input(app.t(Key::SearchPlaceholder), &app.search)
+            .id("search")
+            .on_input(Message::SearchChanged)
+            .padding(12)
+            .width(Fill)
+            .style(theme::search(&app.palette));
+        let close = container(
+            button(icons::icon(Icon::Close, app.palette.muted, 16.0))
+                .on_press(Message::SearchClosed)
+                .padding(8)
+                .style(theme::ghost_button(&app.palette)),
+        )
+        .id(Id::new("search-close"));
+
+        row![field, close]
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .width(Fill)
+            .into()
+    } else {
+        let toggle = container(
+            button(icons::icon(Icon::Search, app.palette.muted, 16.0))
+                .on_press(Message::SearchToggled)
+                .padding([6, 12])
+                .style(theme::ghost_button(&app.palette)),
+        )
+        .id(Id::new("search-toggle"));
+
+        row![toggle, space::horizontal()].width(Fill).into()
+    };
 
     let window_buttons = row![
         window_button(app, "window-minimize", Icon::Minimize, Message::Minimize),
@@ -2271,6 +2427,52 @@ fn title_bar(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::Center)
         .width(Fill)
         .into()
+}
+
+fn search_panel(app: &App) -> Element<'_, Message> {
+    let body: Element<'_, Message> = if app.search_results.is_empty() {
+        container(text(app.t(Key::NoTracks)).size(13))
+            .padding(12)
+            .into()
+    } else {
+        let mut rows = column![].spacing(2);
+        for (index, track) in app.search_results.iter().enumerate() {
+            rows = rows.push(search_result_row(app, index, track));
+        }
+        let rows_height = (app.search_results.len() as f32 * 56.0).min(360.0);
+        scrollable(rows).height(Length::Fixed(rows_height)).into()
+    };
+
+    container(body)
+        .padding(8)
+        .width(Fill)
+        .style(theme::panel(&app.palette))
+        .into()
+}
+
+fn search_result_row<'a>(app: &'a App, index: usize, track: &'a Track) -> Element<'a, Message> {
+    let duration = format_duration(track.duration_ms);
+
+    button(
+        row![
+            cover(app, track, 28.0),
+            column![
+                text(&track.title).size(13).width(Fill),
+                text(&track.artist).size(11).width(Fill),
+            ]
+            .spacing(2)
+            .width(Fill),
+            text(duration).size(11),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center)
+        .width(Fill),
+    )
+    .on_press(Message::SearchResultPressed(index))
+    .padding([6, 8])
+    .width(Fill)
+    .style(theme::ghost_button(&app.palette))
+    .into()
 }
 
 fn window_button<'a>(
@@ -2607,6 +2809,85 @@ enum ListKind {
     Queue,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MenuAction {
+    ToggleFavorite,
+    ToggleDisliked,
+    AddToPlaylist(i64),
+    RemoveFromPlaylist,
+    RemoveFromQueue,
+    DeleteFromLibrary,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum MenuLabel {
+    Key(Key),
+    Playlist(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct MenuEntry {
+    icon: Icon,
+    label: MenuLabel,
+    action: MenuAction,
+}
+
+/// Builds the context-menu entries for a track row.
+fn track_menu(kind: ListKind, track: &Track, playlists: &[PlaylistChoice]) -> Vec<MenuEntry> {
+    let mut entries = vec![
+        MenuEntry {
+            icon: if track.favorite {
+                Icon::HeartFilled
+            } else {
+                Icon::Heart
+            },
+            label: MenuLabel::Key(if track.favorite {
+                Key::RemoveFromFavorites
+            } else {
+                Key::Like
+            }),
+            action: MenuAction::ToggleFavorite,
+        },
+        MenuEntry {
+            icon: Icon::ThumbsDown,
+            label: MenuLabel::Key(if track.disliked {
+                Key::ClearDislike
+            } else {
+                Key::Dislike
+            }),
+            action: MenuAction::ToggleDisliked,
+        },
+    ];
+
+    for playlist in playlists {
+        entries.push(MenuEntry {
+            icon: Icon::ListMusic,
+            label: MenuLabel::Playlist(playlist.name.clone()),
+            action: MenuAction::AddToPlaylist(playlist.id),
+        });
+    }
+
+    match kind {
+        ListKind::Library | ListKind::Favorites => entries.push(MenuEntry {
+            icon: Icon::Trash,
+            label: MenuLabel::Key(Key::DeleteFromLibrary),
+            action: MenuAction::DeleteFromLibrary,
+        }),
+        ListKind::Playlist => entries.push(MenuEntry {
+            icon: Icon::Close,
+            label: MenuLabel::Key(Key::RemoveFromPlaylist),
+            action: MenuAction::RemoveFromPlaylist,
+        }),
+        ListKind::Queue => entries.push(MenuEntry {
+            icon: Icon::Close,
+            label: MenuLabel::Key(Key::RemoveFromQueue),
+            action: MenuAction::RemoveFromQueue,
+        }),
+    }
+
+    entries
+}
+
 fn sort_header<'a>(
     app: &'a App,
     sortable: bool,
@@ -2708,7 +2989,7 @@ fn track_table<'a>(app: &'a App, tracks: &'a [Track], kind: ListKind) -> Element
             ListKind::Queue => Message::QueuePressed(index),
         };
 
-        list = list.push(track_row(app, track, play, kind));
+        list = list.push(track_row(app, index, track, play, kind));
     }
 
     container(scrollable(list))
@@ -2721,6 +3002,7 @@ fn track_table<'a>(app: &'a App, tracks: &'a [Track], kind: ListKind) -> Element
 
 fn track_row<'a>(
     app: &'a App,
+    index: usize,
     track: &'a Track,
     message: Message,
     kind: ListKind,
@@ -2736,7 +3018,7 @@ fn track_row<'a>(
                 .unwrap_or(false)
         });
 
-    let (cover_size, title_size, meta_size, row_gap, row_padding) =
+    let (cover_size, title_size, meta_size, _row_gap, row_padding) =
         match app.layout.density.as_str() {
             "compact" => (28.0, 13.0, 11.0, 1.0, 4),
             "large" => (52.0, 17.0, 14.0, 4.0, 12),
@@ -2756,68 +3038,6 @@ fn track_row<'a>(
     } else {
         track.artist.as_str()
     };
-
-    let heart = button(icons::icon(
-        if track.favorite {
-            Icon::HeartFilled
-        } else {
-            Icon::Heart
-        },
-        if track.favorite {
-            app.palette.accent
-        } else {
-            app.palette.muted
-        },
-        17.0,
-    ))
-    .on_press(Message::ToggleFavorite(track.path.clone()))
-    .padding(5)
-    .style(theme::ghost_button(&app.palette));
-
-    let dislike = button(icons::icon(
-        Icon::ThumbsDown,
-        if track.disliked {
-            app.palette.accent
-        } else {
-            app.palette.muted
-        },
-        14.0,
-    ))
-    .on_press(Message::ToggleDislike(track.path.clone()))
-    .padding(5)
-    .style(theme::tab(&app.palette, track.disliked));
-
-    let mut controls = row![heart, dislike].spacing(2).align_y(Alignment::Center);
-
-    match kind {
-        ListKind::Playlist => {
-            controls = controls.push(
-                button(icons::icon(Icon::Close, app.palette.muted, 13.0))
-                    .on_press(Message::RemoveFromPlaylist(track.path.clone()))
-                    .padding(5)
-                    .style(theme::ghost_button(&app.palette)),
-            );
-        }
-        ListKind::Queue => {}
-        ListKind::Library | ListKind::Favorites => {
-            let path = track.path.clone();
-
-            controls = controls.push(
-                pick_list(
-                    app.playlist_choices.as_slice(),
-                    None::<PlaylistChoice>,
-                    move |choice| Message::AddToPlaylist {
-                        playlist_id: choice.id,
-                        path: path.clone(),
-                    },
-                )
-                .placeholder(app.t(Key::AddToPlaylist))
-                .padding(5)
-                .text_size(12)
-                .width(Length::Fixed(145.0)),
-            );
-        }
-    }
 
     let mut line = row![
         row![cover(app, track, cover_size), text(title).size(title_size)]
@@ -2862,20 +3082,63 @@ fn track_row<'a>(
         .on_press(message)
         .interaction(iced::mouse::Interaction::Pointer);
 
-    let body = column![
-        info,
-        row![space::horizontal(), controls]
-            .spacing(4)
-            .align_y(Alignment::Center),
-    ]
-    .spacing(row_gap)
-    .width(Fill);
-
-    container(body)
+    let body: Element<'a, Message> = container(info)
         .padding(row_padding)
         .width(Fill)
         .style(theme::row(&app.palette, playing))
+        .into();
+
+    ContextMenu::new(body, move || menu_overlay(app, kind, track, index)).into()
+}
+
+fn menu_overlay<'a>(
+    app: &'a App,
+    kind: ListKind,
+    track: &'a Track,
+    index: usize,
+) -> Element<'a, Message> {
+    let mut menu = column![].spacing(2).width(Length::Fixed(240.0));
+
+    for entry in track_menu(kind, track, &app.playlist_choices) {
+        let label = match &entry.label {
+            MenuLabel::Key(key) => app.t(*key).to_owned(),
+            MenuLabel::Playlist(name) => format!("{}: {name}", app.t(Key::AddToPlaylist)),
+        };
+
+        menu = menu.push(
+            button(
+                row![
+                    icons::icon(entry.icon, app.palette.text, 15.0),
+                    text(label).size(13),
+                ]
+                .spacing(10)
+                .align_y(Alignment::Center),
+            )
+            .on_press(menu_message(entry.action, track, index))
+            .padding([7, 10])
+            .width(Fill)
+            .style(theme::ghost_button(&app.palette)),
+        );
+    }
+
+    container(menu)
+        .padding(6)
+        .style(theme::panel(&app.palette))
         .into()
+}
+
+fn menu_message(action: MenuAction, track: &Track, index: usize) -> Message {
+    match action {
+        MenuAction::ToggleFavorite => Message::ToggleFavorite(track.path.clone()),
+        MenuAction::ToggleDisliked => Message::ToggleDislike(track.path.clone()),
+        MenuAction::AddToPlaylist(playlist_id) => Message::AddToPlaylist {
+            playlist_id,
+            path: track.path.clone(),
+        },
+        MenuAction::RemoveFromPlaylist => Message::RemoveFromPlaylist(track.path.clone()),
+        MenuAction::RemoveFromQueue => Message::QueueRemove(index),
+        MenuAction::DeleteFromLibrary => Message::DeleteFromLibrary(track.path.clone()),
+    }
 }
 
 fn summary_table<'a>(app: &'a App, summaries: &'a [GroupSummary]) -> Element<'a, Message> {
@@ -3476,6 +3739,7 @@ fn queue_view(app: &App) -> Element<'_, Message> {
     for (index, track) in app.queue.iter().enumerate() {
         list = list.push(track_row(
             app,
+            index,
             track,
             Message::QueuePressed(index),
             ListKind::Queue,
@@ -3762,6 +4026,38 @@ fn minimal_track(path: &str) -> Track {
     }
 }
 
+/// Removes a queue entry. `None` means the current track was removed and
+/// playback must stop; `Some(index)` is the position of the new current row.
+fn remove_from_queue(
+    queue: &[Track],
+    index: usize,
+    current: Option<&str>,
+) -> (Vec<Track>, Option<usize>) {
+    if index >= queue.len() {
+        return (queue.to_vec(), None);
+    }
+
+    let current_index = current.and_then(|path| queue.iter().position(|track| track.path == path));
+
+    if current_index == Some(index) {
+        let mut queue = queue.to_vec();
+        queue.remove(index);
+        return (queue, None);
+    }
+
+    let mut queue = queue.to_vec();
+    queue.remove(index);
+
+    let next = current_index.map(|position| {
+        if index < position {
+            position - 1
+        } else {
+            position
+        }
+    });
+    (queue, next)
+}
+
 fn queue_start(tracks: &[Track], index: usize) -> usize {
     tracks
         .iter()
@@ -3876,6 +4172,44 @@ mod tests {
             );
             assert!(path.is_file());
         }
+    }
+
+    #[test]
+    fn headless_screenshot_of_search() {
+        use iced_test::emulator::{Emulator, Mode};
+        use iced_test::futures::futures::channel::mpsc;
+
+        let preset = iced_test::program::Preset::new("search", || {
+            let mut app = App::for_tests();
+            app.search_open = true;
+            app.search = String::from("one");
+            app.search_results = vec![library_track("One")];
+            (app, Task::none())
+        });
+        let (sender, _receiver) = mpsc::channel(64);
+        let mut emulator = Emulator::with_preset(
+            sender,
+            &program(),
+            Mode::Zen,
+            iced::Size::new(1100.0, 680.0),
+            Some(&preset),
+        );
+
+        let theme = emulator.theme(&program()).expect("theme");
+        let screenshot = emulator.screenshot(&program(), &theme, 1.0);
+        let rgba = ::image::RgbaImage::from_raw(
+            screenshot.size.width,
+            screenshot.size.height,
+            screenshot.rgba.to_vec(),
+        )
+        .expect("rgba buffer");
+        let path = Path::new("target")
+            .join("gui-snapshots")
+            .join("search-1100x680.png");
+        std::fs::create_dir_all(path.parent().expect("folder")).expect("create folder");
+        rgba.save(&path).expect("write screenshot");
+
+        assert!(path.is_file());
     }
 
     fn pending(request: CloseRequest) -> PendingClose {
@@ -4377,6 +4711,206 @@ mod tests {
             replay_checked: false,
             missing: false,
         }
+    }
+
+    #[test]
+    fn escape_closes_the_search() {
+        use iced::keyboard::key::Named;
+        use iced::keyboard::{Event, Key, Location, Modifiers};
+
+        let mut app = App::for_tests();
+        app.search_open = true;
+        app.search = String::from("one");
+        app.search_results = vec![library_track("One")];
+
+        let named = Key::Named(Named::Escape);
+        let _ = update(
+            &mut app,
+            Message::Key(Event::KeyPressed {
+                key: named.clone(),
+                modified_key: named,
+                physical_key: iced::keyboard::key::Physical::Unidentified(
+                    iced::keyboard::key::NativeCode::Unidentified,
+                ),
+                location: Location::Standard,
+                modifiers: Modifiers::default(),
+                text: None,
+                repeat: false,
+            }),
+        );
+
+        assert!(!app.search_open);
+        assert!(app.search.is_empty());
+        assert!(app.search_results.is_empty());
+    }
+
+    #[test]
+    fn queue_removes_entry_without_losing_position() {
+        let one = library_track("One");
+        let two = library_track("Two");
+        let three = library_track("Three");
+        let queue = vec![one.clone(), two.clone(), three.clone()];
+
+        let (queue, next) = remove_from_queue(&queue, 0, Some(&two.path));
+        let titles: Vec<&str> = queue.iter().map(|track| track.title.as_str()).collect();
+        assert_eq!(titles, vec!["Two", "Three"]);
+        assert_eq!(next, Some(0), "the current track moved one row up");
+
+        let (queue, next) = remove_from_queue(&queue, 1, Some(&two.path));
+        assert_eq!(queue.len(), 1);
+        assert_eq!(next, Some(0), "the current track keeps playing");
+
+        let (queue, next) = remove_from_queue(&queue, 0, Some(&two.path));
+        assert!(queue.is_empty());
+        assert_eq!(next, None, "removing the current track stops playback");
+
+        let (queue, next) = remove_from_queue(std::slice::from_ref(&one), 0, Some(&one.path));
+        assert!(queue.is_empty());
+        assert_eq!(next, None);
+    }
+
+    #[test]
+    fn menu_messages_target_the_row() {
+        let track = library_track("One");
+
+        assert!(matches!(
+            menu_message(MenuAction::ToggleFavorite, &track, 0),
+            Message::ToggleFavorite(path) if path == track.path
+        ));
+        assert!(matches!(
+            menu_message(MenuAction::DeleteFromLibrary, &track, 0),
+            Message::DeleteFromLibrary(path) if path == track.path
+        ));
+        assert!(matches!(
+            menu_message(MenuAction::RemoveFromQueue, &track, 3),
+            Message::QueueRemove(3)
+        ));
+        assert!(matches!(
+            menu_message(MenuAction::AddToPlaylist(5), &track, 0),
+            Message::AddToPlaylist { playlist_id: 5, .. }
+        ));
+    }
+
+    #[test]
+    fn menu_actions_depend_on_source() {
+        let playlists = vec![PlaylistChoice {
+            id: 4,
+            name: String::from("Mix"),
+        }];
+        let mut track = library_track("One");
+        track.favorite = true;
+
+        let library = track_menu(ListKind::Library, &track, &playlists);
+        let actions: Vec<MenuAction> = library.iter().map(|entry| entry.action).collect();
+        assert_eq!(
+            actions,
+            vec![
+                MenuAction::ToggleFavorite,
+                MenuAction::ToggleDisliked,
+                MenuAction::AddToPlaylist(4),
+                MenuAction::DeleteFromLibrary,
+            ]
+        );
+        assert_eq!(library[0].label, MenuLabel::Key(Key::RemoveFromFavorites));
+        assert_eq!(
+            library[2].label,
+            MenuLabel::Playlist(String::from("Mix")),
+            "the playlist item must name the target playlist"
+        );
+
+        let queue = track_menu(ListKind::Queue, &track, &[]);
+        assert_eq!(queue.len(), 3, "without playlists there is no add item");
+        assert_eq!(
+            queue.last().expect("source action").action,
+            MenuAction::RemoveFromQueue
+        );
+
+        let playlist = track_menu(ListKind::Playlist, &track, &[]);
+        assert_eq!(
+            playlist.last().expect("source action").action,
+            MenuAction::RemoveFromPlaylist
+        );
+    }
+
+    #[test]
+    fn search_does_not_filter_the_library() {
+        let mut app = App::for_tests();
+        app.tracks = vec![library_track("One"), library_track("Two")];
+
+        let _ = update(&mut app, Message::SearchToggled);
+        let _ = update(&mut app, Message::SearchChanged(String::from("о")));
+
+        assert_eq!(app.tracks.len(), 2, "the table must keep every track");
+        assert!(app.search_results.is_empty(), "no library, no results yet");
+        assert!(app.search_open, "typing keeps the panel open");
+    }
+
+    #[test]
+    fn search_panel_shows_results_and_closes() {
+        let mut app = App::for_tests();
+        let window = window::Id::unique();
+
+        let _ = update(&mut app, Message::SearchToggled);
+        let _ = update(&mut app, Message::SearchChanged(String::from("one")));
+        let generation = app.search_generation;
+        let _ = update(
+            &mut app,
+            Message::SearchResults {
+                generation,
+                rows: vec![library_track("One")],
+            },
+        );
+
+        let mut simulator = iced_test::Simulator::new(view(&app, window));
+        assert!(simulator.find(String::from("One")).is_ok());
+        assert!(
+            simulator
+                .find(iced_test::selector::id("search-toggle"))
+                .is_err(),
+            "the magnifier is replaced by the field"
+        );
+        drop(simulator);
+
+        let _ = update(&mut app, Message::SearchClosed);
+        let mut simulator = iced_test::Simulator::new(view(&app, window));
+        assert!(
+            simulator
+                .find(iced_test::selector::id("search-toggle"))
+                .is_ok(),
+            "the magnifier returns after closing"
+        );
+        assert!(app.search_results.is_empty());
+    }
+
+    #[test]
+    fn stale_search_results_are_ignored() {
+        let mut app = App::for_tests();
+        let _ = update(&mut app, Message::SearchChanged(String::from("one")));
+        let stale = app.search_generation.wrapping_sub(1);
+
+        let _ = update(
+            &mut app,
+            Message::SearchResults {
+                generation: stale,
+                rows: vec![library_track("Old")],
+            },
+        );
+
+        assert!(app.search_results.is_empty());
+    }
+
+    #[test]
+    fn search_result_pressed_plays_the_track() {
+        let mut app = App::for_tests();
+        let track = library_track("One");
+        app.search_open = true;
+        app.search_results = vec![track.clone(), library_track("Two")];
+
+        let _ = update(&mut app, Message::SearchResultPressed(0));
+
+        assert_eq!(app.current.as_ref().map(|t| t.title.as_str()), Some("One"));
+        assert_eq!(app.queue.len(), 2, "the queue becomes the result list");
+        assert!(!app.search_open, "picking a result closes the panel");
     }
 
     #[test]

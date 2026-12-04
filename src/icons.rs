@@ -35,6 +35,8 @@ pub enum Icon {
     Settings,
     Music,
     ListMusic,
+    Search,
+    Trash,
 }
 
 impl Icon {
@@ -108,6 +110,10 @@ impl Icon {
             }
             Self::ListMusic => {
                 r#"<path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/>"#
+            }
+            Self::Search => r#"<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>"#,
+            Self::Trash => {
+                r#"<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>"#
             }
         }
     }

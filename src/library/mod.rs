@@ -125,6 +125,11 @@ pub enum LibraryEvent {
     Tracks(Vec<Track>),
     /// Rows for dropped or forwarded paths, independent of any active search.
     ResolvedPaths(Vec<(String, Option<Track>)>),
+    /// Results of a limited search for the search panel.
+    SearchResults {
+        generation: u64,
+        rows: Vec<Track>,
+    },
     Favorites(Vec<Track>),
     TrackUpdated(Box<Track>),
     Playlists(Vec<PlaylistSummary>),
@@ -156,6 +161,12 @@ pub enum DbCommand {
     },
     Tracks(TrackFilter),
     ResolvePaths(Vec<String>),
+    Search {
+        query: String,
+        limit: usize,
+        generation: u64,
+    },
+    DeleteTrack(String),
     Favorites,
     Playlists,
     PlaylistTracks(i64),
@@ -269,6 +280,20 @@ impl Library {
 
     pub fn resolve_paths(&self, paths: Vec<String>) {
         let _ = self.commands.send(DbCommand::ResolvePaths(paths));
+    }
+
+    /// Runs a limited search for the search panel.
+    pub fn search(&self, query: String, limit: usize, generation: u64) {
+        let _ = self.commands.send(DbCommand::Search {
+            query,
+            limit,
+            generation,
+        });
+    }
+
+    /// Removes a track row and its playlist links; the file is not touched.
+    pub fn delete_track(&self, path: String) {
+        let _ = self.commands.send(DbCommand::DeleteTrack(path));
     }
 
     pub fn favorites(&self) {

@@ -338,6 +338,51 @@ impl Db {
             .map_err(|error| error.to_string())
     }
 
+    /// Deletes the track row and its playlist links; the file stays on disk.
+    pub fn delete_track(&mut self, path: &str) -> Result<(), String> {
+        let transaction = self
+            .connection
+            .transaction()
+            .map_err(|error| error.to_string())?;
+
+        transaction
+            .execute("DELETE FROM playlist_items WHERE path = ?1", params![path])
+            .map_err(|error| error.to_string())?;
+        transaction
+            .execute("DELETE FROM tracks WHERE path = ?1", params![path])
+            .map_err(|error| error.to_string())?;
+        transaction.commit().map_err(|error| error.to_string())
+    }
+
+    /// Returns at most `limit` tracks matching `query`, ignoring missing rows.
+    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<Track>, String> {
+        let query = query.trim();
+
+        if query.is_empty() || limit == 0 {
+            return Ok(Vec::new());
+        }
+
+        let mut statement = self
+            .connection
+            .prepare(&format!(
+                "SELECT {TRACK_COLUMNS}
+                 FROM tracks
+                 WHERE missing = 0 AND search_key LIKE ?1 ESCAPE '\\'
+                 ORDER BY title COLLATE NOCASE
+                 LIMIT ?2"
+            ))
+            .map_err(|error| error.to_string())?;
+
+        let pattern = format!("%{}%", escape_like(&query.to_lowercase()));
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let rows = statement
+            .query_map(params![pattern, limit], track_from_row)
+            .map_err(|error| error.to_string())?;
+
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string())
+    }
+
     fn track_by_path(&self, path: &str) -> Result<Track, String> {
         self.connection
             .query_row(
@@ -859,6 +904,24 @@ pub fn run(
                 let resolved = db.resolve_paths(&paths);
                 let _ = events.send(LibraryEvent::ResolvedPaths(resolved));
             }
+            DbCommand::Search {
+                query,
+                limit,
+                generation,
+            } => match db.search(&query, limit) {
+                Ok(rows) => {
+                    let _ = events.send(LibraryEvent::SearchResults { generation, rows });
+                }
+                Err(error) => {
+                    let _ = events.send(LibraryEvent::Error(error));
+                }
+            },
+            DbCommand::DeleteTrack(path) => match db.delete_track(&path) {
+                Ok(()) => refresh_playlists(&db, &events),
+                Err(error) => {
+                    let _ = events.send(LibraryEvent::Error(error));
+                }
+            },
             DbCommand::Albums => match db.albums() {
                 Ok(albums) => {
                     let _ = events.send(LibraryEvent::Albums(albums));
@@ -1088,6 +1151,67 @@ mod tests {
             .unwrap();
 
         assert_eq!(tracks.len(), 1);
+    }
+
+    #[test]
+    fn search_returns_limited_rows_and_skips_missing() {
+        let mut db = Db::open_in_memory().unwrap();
+        db.apply_batch(&[
+            input("One", "Band", "Album"),
+            input("Two", "Band", "Album"),
+            input("Three", "Band", "Album"),
+            input("Four", "Band", "Album"),
+        ])
+        .unwrap();
+
+        let rows = db.search("band", 2).unwrap();
+        assert_eq!(rows.len(), 2, "the limit must cap the result set");
+        assert!(rows.iter().all(|track| track.artist == "Band"));
+
+        let empty = db.search("   ", 10).unwrap();
+        assert!(empty.is_empty(), "a blank query must not search");
+
+        let separator = std::path::MAIN_SEPARATOR;
+        let mut gone = input("Gone", "Band", "Album");
+        gone.path = format!("{separator}music{separator}Gone.mp3");
+        db.apply_batch(&[gone]).unwrap();
+
+        db.begin_scan(&[PathBuf::from(format!("{separator}music"))], 0)
+            .unwrap();
+        db.finish_scan(&[]).unwrap();
+
+        let missing = db.search("gone", 10).unwrap();
+        assert!(missing.is_empty(), "a missing file must not be searchable");
+    }
+
+    #[test]
+    fn delete_track_removes_row_and_links_but_keeps_file() {
+        let root =
+            std::env::temp_dir().join(format!("opsm-delete-{}-{}", std::process::id(), now()));
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("Kept.mp3");
+        std::fs::write(&file, b"audio").unwrap();
+
+        let mut db = Db::open_in_memory().unwrap();
+        let path = file.to_string_lossy().to_string();
+        let mut track = input("Kept", "Band", "Album");
+        track.path = path.clone();
+        db.apply_batch(&[track]).unwrap();
+        let playlist = db.create_playlist("List").unwrap();
+        db.add_to_playlist(playlist, &path).unwrap();
+        db.set_favorite(&path, true).unwrap();
+
+        db.delete_track(&path).unwrap();
+
+        assert!(db.track_by_path(&path).is_err(), "the row must be gone");
+        assert!(db.favorites().unwrap().is_empty(), "no stale favorite");
+        assert!(
+            db.playlist_tracks(playlist).unwrap().is_empty(),
+            "playlist links must be removed too"
+        );
+        assert!(file.exists(), "the audio file must stay on disk");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

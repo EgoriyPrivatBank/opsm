@@ -21,6 +21,7 @@ crossbeam-channel = "0.5.17"
 interprocess = "2.4.11"
 log = "0.4.35"
 env_logger = "0.11.12"
+iced_aw = { version = "0.14.1", default-features = false, features = ["context_menu"] }
 [target.'cfg(not(windows))'.dependencies]
 notify-rust = "4.19.0"
 

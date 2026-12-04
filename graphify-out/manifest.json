@@ -1,8 +1,8 @@
 {
   "Cargo.toml": {
-    "mtime": 1796310671.653138,
-    "seen": 1796312113.2155619,
-    "ast_hash": "dc375b7231836593e2b0957cbb78a7c7",
+    "mtime": 1796341518.0977678,
+    "seen": 1796342377.6214466,
+    "ast_hash": "722a700abf5cb5b74ca4a640d93e0f07",
     "semantic_hash": ""
   },
   "openspec/config.yaml": {
@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "src/app.rs": {
-    "mtime": 1796338299.7459164,
-    "seen": 1796338519.116861,
-    "ast_hash": "162afd7f43909cb3ac8799c17f44bd8e",
+    "mtime": 1796341985.4874115,
+    "seen": 1796342377.6216254,
+    "ast_hash": "f593a9cbf2576bc152c39dbe3c73771b",
     "semantic_hash": ""
   },
   "src/audio/crossfade.rs": {
@@ -366,15 +366,15 @@
     "semantic_hash": ""
   },
   "src/library/db.rs": {
-    "mtime": 1796323739.748986,
-    "seen": 1796323985.852915,
-    "ast_hash": "56f09d682cdff66992f371a2f8bd115e",
+    "mtime": 1796341079.4644995,
+    "seen": 1796342377.6216807,
+    "ast_hash": "79e3f9a0a5179b473b2ea80aa34d3d93",
     "semantic_hash": ""
   },
   "src/library/mod.rs": {
-    "mtime": 1796319302.0788503,
-    "seen": 1796320187.8953857,
-    "ast_hash": "ae5f722043e688ec5bcbd147e6408be1",
+    "mtime": 1796340919.4425917,
+    "seen": 1796342377.6216836,
+    "ast_hash": "61a73501b74671dd5f5cb3adf930dd8e",
     "semantic_hash": ""
   },
   "src/library/scan.rs": {
@@ -432,9 +432,9 @@
     "semantic_hash": ""
   },
   "src/i18n.rs": {
-    "mtime": 1796337960.561231,
-    "seen": 1796338519.116885,
-    "ast_hash": "79ae6ae1ed91545217f35c38400ed868",
+    "mtime": 1796341633.5693684,
+    "seen": 1796342377.6216688,
+    "ast_hash": "e7d2654a787ec6bdb78a293d06d7d64c",
     "semantic_hash": ""
   },
   "src/settings.rs": {
@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "docs/status.md": {
-    "mtime": 1796338253.6320384,
-    "seen": 1796338519.1169412,
-    "ast_hash": "09fbbf3e927f9035dffda172de981871",
+    "mtime": 1796342031.5574427,
+    "seen": 1796342377.6217747,
+    "ast_hash": "bcd1fa3b9f567c75b26554b48ff9c208",
     "semantic_hash": ""
   },
   "openspec/changes/archive/2026-12-03-stage5-playlists-weights-lyrics/design.md": {
@@ -780,9 +780,9 @@
     "semantic_hash": ""
   },
   "docs/manual-checks.md": {
-    "mtime": 1796338292.873342,
-    "seen": 1796338519.116929,
-    "ast_hash": "7ecae0bfc8f8c027c4ccbfc772b59acf",
+    "mtime": 1796342038.7393496,
+    "seen": 1796342377.6217542,
+    "ast_hash": "b53ac90d8d02f9733621eaae6effea65",
     "semantic_hash": ""
   },
   "openspec/changes/gui-testing/specs/audio-playback/spec.md": {
@@ -864,9 +864,57 @@
     "semantic_hash": ""
   },
   "src/icons.rs": {
-    "mtime": 1796338068.3303678,
-    "seen": 1796338519.1168869,
-    "ast_hash": "f6c8f060435531712108eadd9211efd3",
+    "mtime": 1796341645.654669,
+    "seen": 1796342377.621672,
+    "ast_hash": "7a857d2f18bea6cc54e41115a77d178c",
+    "semantic_hash": ""
+  },
+  "openspec/changes/search-and-track-menu/.openspec.yaml": {
+    "mtime": 1796340624.6547098,
+    "seen": 1796342377.6214988,
+    "ast_hash": "9566e1dbb53008dade3cbf3062a418f6",
+    "semantic_hash": ""
+  },
+  "openspec/changes/search-and-track-menu/design.md": {
+    "mtime": 1796341302.0508409,
+    "seen": 1796342377.6219487,
+    "ast_hash": "664d4597d2191eeb1aec9aadc9b19f99",
+    "semantic_hash": ""
+  },
+  "openspec/changes/search-and-track-menu/proposal.md": {
+    "mtime": 1796340717.3303983,
+    "seen": 1796342377.6219518,
+    "ast_hash": "5b5784c243f3d8acefe79501b0cf7826",
+    "semantic_hash": ""
+  },
+  "openspec/changes/search-and-track-menu/specs/audio-playback/spec.md": {
+    "mtime": 1796340734.2737641,
+    "seen": 1796342377.621955,
+    "ast_hash": "dd24501d0cc87bab5363f80d0c26f522",
+    "semantic_hash": ""
+  },
+  "openspec/changes/search-and-track-menu/specs/music-library/spec.md": {
+    "mtime": 1796340727.6136837,
+    "seen": 1796342377.6219573,
+    "ast_hash": "7f97fe0b1ed7826311bb197cfe200d5e",
+    "semantic_hash": ""
+  },
+  "openspec/changes/search-and-track-menu/specs/playlists-favorites/spec.md": {
+    "mtime": 1796340731.128376,
+    "seen": 1796342377.6219594,
+    "ast_hash": "ab3c32a8f4f2ea604c1b7e224d559f75",
+    "semantic_hash": ""
+  },
+  "openspec/changes/search-and-track-menu/specs/ui-shell/spec.md": {
+    "mtime": 1796341305.0428,
+    "seen": 1796342377.621961,
+    "ast_hash": "33235e15f6d354719062d0bd9f99e93e",
+    "semantic_hash": ""
+  },
+  "openspec/changes/search-and-track-menu/tasks.md": {
+    "mtime": 1796342002.3902955,
+    "seen": 1796342377.6219633,
+    "ast_hash": "9f417ec3ed6cbcca991bb549f224ec6b",
     "semantic_hash": ""
   }
 }
