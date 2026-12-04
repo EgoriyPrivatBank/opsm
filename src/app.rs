@@ -40,6 +40,14 @@ use crate::theme::{self, Palette};
 const RIGHT_CARD_MIN_WIDTH: f32 = 1240.0;
 /// Ниже этой ширины боковая панель остаётся только иконками.
 const SIDEBAR_ICONS_MAX_WIDTH: f32 = 980.0;
+/// Выше этой высоты контекстное меню трека прокручивается.
+const MENU_MAX_HEIGHT: f32 = 420.0;
+
+/// Высота меню по числу пунктов: до предела растёт, дальше прокручивается.
+fn menu_height(rows: usize) -> f32 {
+    let content = rows as f32 * 32.0 + rows.saturating_sub(1) as f32 * 2.0 + 12.0;
+    content.min(MENU_MAX_HEIGHT)
+}
 
 pub fn run(external: Receiver<Vec<String>>, startup: Vec<String>) -> iced::Result {
     let external = Arc::new(Mutex::new(external));
@@ -3123,9 +3131,11 @@ fn menu_overlay<'a>(
     track: &'a Track,
     index: usize,
 ) -> Element<'a, Message> {
+    let entries = track_menu(kind, track, &app.playlist_choices);
+    let height = menu_height(entries.len());
     let mut menu = column![].spacing(2).width(Length::Fixed(240.0));
 
-    for entry in track_menu(kind, track, &app.playlist_choices) {
+    for entry in entries {
         let label = match &entry.label {
             MenuLabel::Key(key) => app.t(*key).to_owned(),
             MenuLabel::Playlist(name) => format!("{}: {name}", app.t(Key::AddToPlaylist)),
@@ -3147,10 +3157,14 @@ fn menu_overlay<'a>(
         );
     }
 
-    container(menu)
-        .padding(6)
-        .style(theme::panel(&app.palette))
-        .into()
+    container(
+        scrollable(menu)
+            .width(Length::Fixed(240.0))
+            .height(Length::Fixed(height)),
+    )
+    .padding(6)
+    .style(theme::panel(&app.palette))
+    .into()
 }
 
 fn menu_message(action: MenuAction, track: &Track, index: usize) -> Message {
@@ -4838,6 +4852,13 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn menu_height_caps_long_lists() {
+        assert_eq!(menu_height(0), 12.0);
+        assert!(menu_height(3) < menu_height(10));
+        assert_eq!(menu_height(3), 3.0 * 32.0 + 2.0 * 2.0 + 12.0);
+        assert_eq!(menu_height(100), MENU_MAX_HEIGHT);
+    }
     #[test]
     fn menu_actions_depend_on_source() {
         let playlists = vec![PlaylistChoice {
