@@ -28,3 +28,4 @@
 - [x] 4.2 `docs/status.md` (раздел изменения), `docs/manual-checks.md` (≤5 пунктов), при необходимости `docs/bugs.md`.
 - [x] 4.3 `openspec validate search-and-track-menu --strict`, `graphify update .`, удалить `graphify-out/cache/last_query_stamp`.
 - [x] 4.4 `ponytail-review` по изменению, исправить блокеры, отчитаться с ручными проверками. Не архивировать без команды пользователя.
+- [x] 4.5 Исправлен вылет по ПКМ: убрана периодическая операция `is_focused` (iced_aw падал в `ContextMenu::operate`), фокус поиска ставится сообщениями открытия/закрытия; тест `search_tracks_focus_for_hotkeys`, живые проверки меню.

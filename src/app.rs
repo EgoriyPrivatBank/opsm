@@ -248,7 +248,6 @@ pub enum Message {
     ToggleMute,
     ToggleSidebar,
     DismissError,
-    Focus(bool),
     QueuePressed(usize),
     FileDropped(PathBuf),
     OpenNowPlaying,
@@ -468,7 +467,6 @@ fn action_of(message: &Message) -> Option<String> {
     match message {
         Message::Pump
         | Message::Spectrum
-        | Message::Focus(false)
         | Message::MinimizeDetected(_, Some(false))
         | Message::MinimizeDetected(_, None) => None,
         _ => Some(format!("{message:?}")),
@@ -631,7 +629,10 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 return Task::none();
             }
 
-            let mut tasks = vec![iced::widget::operation::is_focused("search").map(Message::Focus)];
+            // No widget operations here: iced_aw's context menu panics when an
+            // operation walks its overlay, and the search focus is tracked by
+            // the messages that open and close it.
+            let mut tasks: Vec<Task<Message>> = Vec::new();
 
             if let Some(load) = app.request_lyrics() {
                 tasks.push(load);
@@ -694,6 +695,9 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 Task::none()
             } else {
                 app.search_open = true;
+                // The open field owns the keyboard; polling the widget tree for
+                // focus would run a widget operation and crash an iced_aw menu.
+                app.search_focused = true;
                 iced::widget::operation::focus("search")
             }
         }
@@ -1258,10 +1262,6 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::DismissError => {
             app.error = None;
-            Task::none()
-        }
-        Message::Focus(focused) => {
-            app.search_focused = focused;
             Task::none()
         }
         Message::QueuePressed(index) => {
@@ -4344,10 +4344,21 @@ mod tests {
     }
 
     #[test]
+    fn search_tracks_focus_for_hotkeys() {
+        let mut app = App::for_tests();
+        assert!(!app.search_focused);
+        let _ = update(&mut app, Message::SearchToggled);
+        assert!(
+            app.search_focused,
+            "an open search field must own the keyboard"
+        );
+        let _ = update(&mut app, Message::SearchClosed);
+        assert!(!app.search_focused, "closed search must return hotkeys");
+    }
+    #[test]
     fn action_log_skips_ticks_and_names_messages() {
         assert!(action_of(&Message::Pump).is_none());
         assert!(action_of(&Message::Spectrum).is_none());
-        assert!(action_of(&Message::Focus(false)).is_none());
         assert!(
             action_of(&Message::MinimizeDetected(
                 window::Id::unique(),
