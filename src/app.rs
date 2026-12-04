@@ -189,7 +189,6 @@ pub enum Message {
     SearchChanged(String),
     SearchToggled,
     SearchClosed,
-    SearchResults { generation: u64, rows: Vec<Track> },
     SearchResultPressed(usize),
     TabSelected(Tab),
     ScreenSelected(Screen),
@@ -471,8 +470,7 @@ fn action_of(message: &Message) -> Option<String> {
         | Message::Spectrum
         | Message::Focus(false)
         | Message::MinimizeDetected(_, Some(false))
-        | Message::MinimizeDetected(_, None)
-        | Message::SearchResults { .. } => None,
+        | Message::MinimizeDetected(_, None) => None,
         _ => Some(format!("{message:?}")),
     }
 }
@@ -486,8 +484,28 @@ fn log_action(app: &mut App, message: &Message) {
         .record_message(action, &detail, app.window_size, &app.settings.theme);
 }
 
+/// Actions in the content close the search panel. A click on a button is
+/// captured by that button, so the `mouse_area` around the content never sees
+/// it; closing here keeps the panel from lingering over a new screen.
+fn dismisses_search(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::ScreenSelected(_)
+            | Message::TabSelected(_)
+            | Message::SortBy(_)
+            | Message::SortChanged(_)
+            | Message::Refresh
+            | Message::RowPressed(_)
+            | Message::QueuePressed(_)
+    )
+}
+
 fn update(app: &mut App, message: Message) -> Task<Message> {
     log_action(app, &message);
+
+    if app.search_open && dismisses_search(&message) {
+        app.close_search();
+    }
 
     match message {
         Message::Opened(id) => {
@@ -681,12 +699,6 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         }
         Message::SearchClosed => {
             app.close_search();
-            Task::none()
-        }
-        Message::SearchResults { generation, rows } => {
-            if generation == app.search_generation {
-                app.search_results = rows;
-            }
             Task::none()
         }
         Message::SearchResultPressed(index) => {
@@ -959,20 +971,17 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::QueueRemove(index) => {
+            let Some(track) = app.queue.get(index) else {
+                return Task::none();
+            };
+
+            let path = track.path.clone();
             let current = app.current.as_ref().map(|track| track.path.clone());
             let (queue, next) = remove_from_queue(&app.queue, index, current.as_deref());
 
             app.queue = queue;
             app.current = next.and_then(|index| app.queue.get(index).cloned());
-            let tracks = app.queue_tracks(&app.queue);
-
-            match next {
-                Some(start) => app.send(Command::SetQueue { tracks, start }),
-                None => {
-                    app.send(Command::Stop);
-                    app.send(Command::SetQueue { tracks, start: 0 });
-                }
-            }
+            app.send(Command::RemoveFromQueue { path: path.into() });
 
             Task::none()
         }
@@ -986,12 +995,17 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
                 }
             }
 
-            app.query_tracks();
+            app.queue.retain(|track| track.path != path);
+            app.search_results.retain(|track| track.path != path);
 
             if app.current.as_ref().is_some_and(|track| track.path == path) {
-                app.send(Command::Stop);
                 app.current = None;
             }
+
+            app.send(Command::RemoveFromQueue {
+                path: std::path::PathBuf::from(&path),
+            });
+            app.query_tracks();
 
             Task::none()
         }
@@ -1522,20 +1536,21 @@ impl App {
 
     fn close_search(&mut self) {
         self.search_open = false;
+        self.search_focused = false;
         self.search.clear();
         self.search_results.clear();
         self.search_generation = self.search_generation.wrapping_add(1);
     }
 
+    fn apply_search_results(&mut self, generation: u64, rows: Vec<Track>) {
+        if generation == self.search_generation {
+            self.search_results = rows;
+        }
+    }
+
     fn query_tracks(&self) {
         if let Some(library) = &self.library {
-            // The table is never filtered by the search box: its query only
-            // feeds the popup panel.
-            library.tracks(TrackFilter {
-                search: String::new(),
-                sort: self.sort,
-                descending: self.descending,
-            });
+            library.tracks(library_request(self.sort, self.descending));
         }
     }
 
@@ -1801,9 +1816,7 @@ impl App {
                 }
                 LibraryEvent::ResolvedPaths(paths) => self.adopt_resolved_paths(paths),
                 LibraryEvent::SearchResults { generation, rows } => {
-                    if generation == self.search_generation {
-                        self.search_results = rows;
-                    }
+                    self.apply_search_results(generation, rows);
                 }
                 LibraryEvent::Albums(albums) => self.albums = albums,
                 LibraryEvent::Artists(artists) => self.artists = artists,
@@ -2060,6 +2073,14 @@ fn view(app: &App, _window: window::Id) -> Element<'_, Message> {
             Screen::Queue => queue_view(app),
             Screen::Settings => settings_view(app),
         }
+    };
+
+    let content: Element<'_, Message> = if app.search_open {
+        // A click anywhere in the content closes the panel and still reaches
+        // the widget below it.
+        mouse_area(content).on_press(Message::SearchClosed).into()
+    } else {
+        content
     };
 
     let mut layout = column![title_bar(app)]
@@ -2431,9 +2452,12 @@ fn title_bar(app: &App) -> Element<'_, Message> {
 
 fn search_panel(app: &App) -> Element<'_, Message> {
     let body: Element<'_, Message> = if app.search_results.is_empty() {
-        container(text(app.t(Key::NoTracks)).size(13))
-            .padding(12)
-            .into()
+        let hint = if app.search.trim().is_empty() {
+            Key::SearchHint
+        } else {
+            Key::NoTracks
+        };
+        container(text(app.t(hint)).size(13)).padding(12).into()
     } else {
         let mut rows = column![].spacing(2);
         for (index, track) in app.search_results.iter().enumerate() {
@@ -2453,25 +2477,27 @@ fn search_panel(app: &App) -> Element<'_, Message> {
 fn search_result_row<'a>(app: &'a App, index: usize, track: &'a Track) -> Element<'a, Message> {
     let duration = format_duration(track.duration_ms);
 
-    button(
-        row![
-            cover(app, track, 28.0),
-            column![
-                text(&track.title).size(13).width(Fill),
-                text(&track.artist).size(11).width(Fill),
+    container(
+        button(
+            row![
+                cover(app, track, 28.0),
+                column![
+                    text(&track.title).size(13).width(Fill),
+                    text(&track.artist).size(11).width(Fill),
+                ]
+                .spacing(2)
+                .width(Fill),
+                text(duration).size(11),
             ]
-            .spacing(2)
+            .spacing(10)
+            .align_y(Alignment::Center)
             .width(Fill),
-            text(duration).size(11),
-        ]
-        .spacing(10)
-        .align_y(Alignment::Center)
-        .width(Fill),
+        )
+        .on_press(Message::SearchResultPressed(index))
+        .padding([6, 8])
+        .width(Fill)
+        .style(theme::ghost_button(&app.palette)),
     )
-    .on_press(Message::SearchResultPressed(index))
-    .padding([6, 8])
-    .width(Fill)
-    .style(theme::ghost_button(&app.palette))
     .into()
 }
 
@@ -4028,6 +4054,16 @@ fn minimal_track(path: &str) -> Track {
 
 /// Removes a queue entry. `None` means the current track was removed and
 /// playback must stop; `Some(index)` is the position of the new current row.
+fn library_request(sort: SortKey, descending: bool) -> TrackFilter {
+    // The table is never filtered by the search box: its query only feeds the
+    // popup panel.
+    TrackFilter {
+        search: String::new(),
+        sort,
+        descending,
+    }
+}
+
 fn remove_from_queue(
     queue: &[Track],
     index: usize,
@@ -4843,6 +4879,46 @@ mod tests {
         assert_eq!(app.tracks.len(), 2, "the table must keep every track");
         assert!(app.search_results.is_empty(), "no library, no results yet");
         assert!(app.search_open, "typing keeps the panel open");
+
+        let request = library_request(SortKey::Artist, true);
+        assert!(
+            request.search.is_empty(),
+            "the table query must not carry the search text"
+        );
+        assert_eq!(request.sort, SortKey::Artist);
+        assert!(request.descending);
+    }
+
+    #[test]
+    fn clicking_content_closes_the_search() {
+        let mut app = App::for_tests();
+        let window = window::Id::unique();
+
+        let _ = update(&mut app, Message::SearchToggled);
+        let mut simulator = iced_test::Simulator::new(view(&app, window));
+        simulator.point_at(iced::Point::new(600.0, 430.0));
+        let _ = simulator.simulate(iced_test::simulator::click());
+
+        let messages: Vec<Message> = simulator.into_messages().collect();
+        assert!(
+            messages
+                .iter()
+                .any(|message| matches!(message, Message::SearchClosed)),
+            "a click on empty content closes the search: {messages:?}"
+        );
+    }
+
+    #[test]
+    fn a_content_action_closes_the_search() {
+        let mut app = App::for_tests();
+        let _ = update(&mut app, Message::SearchToggled);
+        let _ = update(&mut app, Message::SearchChanged(String::from("one")));
+        assert!(app.search_open);
+
+        let _ = update(&mut app, Message::TabSelected(Tab::Albums));
+
+        assert!(!app.search_open, "content actions dismiss the search");
+        assert!(app.search.is_empty());
     }
 
     #[test]
@@ -4853,13 +4929,7 @@ mod tests {
         let _ = update(&mut app, Message::SearchToggled);
         let _ = update(&mut app, Message::SearchChanged(String::from("one")));
         let generation = app.search_generation;
-        let _ = update(
-            &mut app,
-            Message::SearchResults {
-                generation,
-                rows: vec![library_track("One")],
-            },
-        );
+        app.apply_search_results(generation, vec![library_track("One")]);
 
         let mut simulator = iced_test::Simulator::new(view(&app, window));
         assert!(simulator.find(String::from("One")).is_ok());
@@ -4887,14 +4957,7 @@ mod tests {
         let mut app = App::for_tests();
         let _ = update(&mut app, Message::SearchChanged(String::from("one")));
         let stale = app.search_generation.wrapping_sub(1);
-
-        let _ = update(
-            &mut app,
-            Message::SearchResults {
-                generation: stale,
-                rows: vec![library_track("Old")],
-            },
-        );
+        app.apply_search_results(stale, vec![library_track("Old")]);
 
         assert!(app.search_results.is_empty());
     }

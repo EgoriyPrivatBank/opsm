@@ -31,6 +31,7 @@ pub enum Key {
     Queue,
     Settings,
     SearchPlaceholder,
+    SearchHint,
     Refresh,
     Filter,
     TabAll,
@@ -113,13 +114,14 @@ pub enum Key {
 }
 impl Key {
     /// Every key, for completeness tests. A new key must be added here too.
-    pub const ALL: [Key; 85] = [
+    pub const ALL: [Key; 86] = [
         Key::Library,
         Key::Playlists,
         Key::Favorites,
         Key::Queue,
         Key::Settings,
         Key::SearchPlaceholder,
+        Key::SearchHint,
         Key::Refresh,
         Key::Filter,
         Key::TabAll,
@@ -217,6 +219,7 @@ fn ru(key: Key) -> &'static str {
         Key::Queue => "Очередь",
         Key::Settings => "Настройки",
         Key::SearchPlaceholder => "Поиск по музыке...",
+        Key::SearchHint => "Введите название или исполнителя…",
         Key::Refresh => "Обновить",
         Key::Filter => "Фильтр",
         Key::TabAll => "Все треки",
@@ -309,6 +312,7 @@ fn en(key: Key) -> &'static str {
         Key::Queue => "Queue",
         Key::Settings => "Settings",
         Key::SearchPlaceholder => "Search music...",
+        Key::SearchHint => "Type a title or artist…",
         Key::Refresh => "Refresh",
         Key::Filter => "Filter",
         Key::TabAll => "All tracks",

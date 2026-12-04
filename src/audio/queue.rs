@@ -91,6 +91,45 @@ impl Queue {
         Some(first_new)
     }
 
+    /// Removes every slot holding this path. Returns how many slots went and
+    /// whether the current slot was one of them.
+    pub fn remove_path(&mut self, path: &Path) -> (usize, bool) {
+        let mut removed = 0;
+        let mut removed_current = false;
+        let mut current = self.current;
+        let mut tracks = Vec::with_capacity(self.tracks.len());
+
+        for (index, track) in self.tracks.drain(..).enumerate() {
+            if track.path == path {
+                removed += 1;
+
+                if Some(index) == current {
+                    removed_current = true;
+                    current = None;
+                } else if let Some(value) = current
+                    && index < value
+                {
+                    current = Some(value - 1);
+                }
+
+                continue;
+            }
+
+            tracks.push(track);
+        }
+
+        self.tracks = tracks;
+        self.current = if removed_current { None } else { current };
+        self.history = self.current.into_iter().collect();
+        self.visited = vec![false; self.tracks.len()];
+
+        if let Some(current) = self.current {
+            self.visited[current] = true;
+        }
+
+        (removed, removed_current)
+    }
+
     /// Selects a track by index, used when a fresh queue starts playing.
     pub fn select(&mut self, index: usize) {
         if index >= self.tracks.len() {
@@ -580,6 +619,44 @@ mod tests {
 
         assert_eq!(queue.next(false), None);
         assert_eq!(queue.next(true), None);
+    }
+
+    #[test]
+    fn removing_a_path_keeps_the_current_track() {
+        let mut queue = Queue::new();
+        queue.set_tracks(tracks(3), 1);
+
+        assert_eq!(
+            queue.remove_path(Path::new("track0.mp3")),
+            (1, false),
+            "a track before the current one only shifts the index"
+        );
+        assert_eq!(queue.current_path(), Some(Path::new("track1.mp3")));
+        assert_eq!(queue.current_index(), Some(0));
+        assert_eq!(queue.len(), 2);
+
+        assert_eq!(
+            queue.remove_path(Path::new("track1.mp3")),
+            (1, true),
+            "removing the current track clears playback"
+        );
+        assert_eq!(queue.current_path(), None);
+        assert_eq!(queue.len(), 1);
+
+        assert_eq!(queue.remove_path(Path::new("missing.mp3")), (0, false));
+        assert_eq!(queue.len(), 1);
+    }
+
+    #[test]
+    fn removing_a_path_drops_duplicates() {
+        let mut queue = Queue::new();
+        let mut tracks = tracks(2);
+        tracks.push(QueueTrack::new(PathBuf::from("track0.mp3")));
+        queue.set_tracks(tracks, 0);
+
+        assert_eq!(queue.remove_path(Path::new("track0.mp3")), (2, true));
+        assert_eq!(queue.len(), 1);
+        assert_eq!(queue.current_path(), None);
     }
 
     #[test]

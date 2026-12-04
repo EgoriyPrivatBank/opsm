@@ -24,7 +24,7 @@
 
 ## 4. Финал
 
-- [ ] 4.1 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, полный `cargo test`, `cargo build --release`.
-- [ ] 4.2 `docs/status.md` (раздел изменения), `docs/manual-checks.md` (≤5 пунктов), при необходимости `docs/bugs.md`.
-- [ ] 4.3 `openspec validate search-and-track-menu --strict`, `graphify update .`, удалить `graphify-out/cache/last_query_stamp`.
-- [ ] 4.4 `ponytail-review` по изменению, исправить блокеры, отчитаться с ручными проверками. Не архивировать без команды пользователя.
+- [x] 4.1 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, полный `cargo test`, `cargo build --release`.
+- [x] 4.2 `docs/status.md` (раздел изменения), `docs/manual-checks.md` (≤5 пунктов), при необходимости `docs/bugs.md`.
+- [x] 4.3 `openspec validate search-and-track-menu --strict`, `graphify update .`, удалить `graphify-out/cache/last_query_stamp`.
+- [x] 4.4 `ponytail-review` по изменению, исправить блокеры, отчитаться с ручными проверками. Не архивировать без команды пользователя.

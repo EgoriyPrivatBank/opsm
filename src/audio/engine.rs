@@ -30,6 +30,10 @@ pub enum Command {
         tracks: Vec<QueueTrack>,
         start: usize,
     },
+    /// Removes every slot with this path without restarting playback.
+    RemoveFromQueue {
+        path: PathBuf,
+    },
     /// Adds tracks to the end without touching the current one.
     Enqueue {
         tracks: Vec<QueueTrack>,
@@ -334,6 +338,24 @@ impl Audio {
                 }
 
                 self.start_current(Duration::ZERO, true);
+            }
+            Command::RemoveFromQueue { path } => {
+                let (removed, removed_current) = self.queue.remove_path(&path);
+
+                if removed_current {
+                    // The playing file is gone: stop instead of silently
+                    // starting the next queue entry.
+                    self.fade = None;
+                    self.prepared = None;
+                    self.player = None;
+                    self.current_path = None;
+                    self.playing = false;
+                    self.duration = None;
+                }
+
+                if removed > 0 {
+                    self.emit_state();
+                }
             }
             Command::Enqueue { tracks } => {
                 let first = self.queue.append(tracks);
@@ -1346,6 +1368,42 @@ mod tests {
 
         let _ = std::fs::remove_file(outgoing_path);
         let _ = std::fs::remove_file(incoming_path);
+    }
+
+    #[test]
+    fn removing_a_queue_path_does_not_restart_playback() {
+        let (sender, _receiver) = crossbeam_channel::unbounded();
+        let mut audio = Audio::new(
+            sender,
+            EqShared::new(&EqSettings::default()),
+            Spectrum::new(),
+            Arc::new(AtomicBool::new(false)),
+        );
+        audio.queue.set_tracks(
+            vec![
+                QueueTrack::new(PathBuf::from("a.mp3")),
+                QueueTrack::new(PathBuf::from("b.mp3")),
+                QueueTrack::new(PathBuf::from("c.mp3")),
+            ],
+            1,
+        );
+
+        audio.handle(Command::RemoveFromQueue {
+            path: PathBuf::from("a.mp3"),
+        });
+
+        assert_eq!(audio.queue.current_path(), Some(Path::new("b.mp3")));
+        assert_eq!(audio.queue.current_index(), Some(0));
+        assert_eq!(audio.queue.len(), 2);
+
+        audio.handle(Command::RemoveFromQueue {
+            path: PathBuf::from("b.mp3"),
+        });
+
+        assert_eq!(audio.queue.current_path(), None);
+        assert_eq!(audio.queue.len(), 1);
+        assert_eq!(audio.current_path, None);
+        assert!(!audio.playing);
     }
 
     fn test_mixer() -> (Mixer, rodio::mixer::MixerSource) {
