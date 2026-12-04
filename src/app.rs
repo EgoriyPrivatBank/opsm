@@ -6,14 +6,13 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::Receiver;
 use iced::widget::{
-    Id, Stack, button, column, container, image, mouse_area, pick_list, row, scrollable, slider,
-    space, text, text_input, vertical_slider,
+    Id, Space, Stack, button, column, container, image, mouse_area, pick_list, row, scrollable,
+    slider, space, text, text_input, vertical_slider,
 };
 use iced::{
     Alignment, Background, Border, Color, ContentFit, Element, Fill, Length, Subscription, Task,
     Theme, window,
 };
-use iced_aw::ContextMenu;
 
 use crate::audio::device::OutputDevice;
 use crate::audio::engine::{Command, Engine, Event as AudioEvent, PlaybackState};
@@ -42,6 +41,10 @@ const RIGHT_CARD_MIN_WIDTH: f32 = 1240.0;
 const SIDEBAR_ICONS_MAX_WIDTH: f32 = 980.0;
 /// Выше этой высоты контекстное меню трека прокручивается.
 const MENU_MAX_HEIGHT: f32 = 420.0;
+const MENU_WIDTH: f32 = 240.0;
+const SUBMENU_WIDTH: f32 = 220.0;
+/// Высота одного пункта меню — подменю выравнивается по строке «В плейлист».
+const MENU_ROW_HEIGHT: f32 = 31.0;
 
 /// Высота меню по числу пунктов: до предела растёт, дальше прокручивается.
 fn menu_height(rows: usize) -> f32 {
@@ -85,6 +88,42 @@ pub enum Screen {
     Settings,
 }
 
+/// A modal dialog drawn above the whole interface.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Dialog {
+    Delete { id: i64, name: String },
+    Rename { id: i64, text: String },
+    Create { path: Option<String>, text: String },
+}
+
+/// A playlist row being dragged in the sidebar.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct PlaylistDrag {
+    id: i64,
+    /// Where the button went down; a click that slips a little is not a drag.
+    start: iced::Point,
+    moved: bool,
+}
+
+/// The playlist whose right-click menu is open.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct PlaylistMenu {
+    id: i64,
+    /// Where the menu was opened; the menu must not follow the cursor.
+    anchor: iced::Point,
+}
+
+/// The track whose right-click menu is open and the list it belongs to.
+#[derive(Debug, Clone, PartialEq)]
+struct TrackMenu {
+    kind: ListKind,
+    path: String,
+    index: usize,
+    track: Track,
+    /// Where the menu was opened; the menu must not follow the cursor.
+    anchor: iced::Point,
+}
+
 pub struct App {
     library: Option<Library>,
     engine: Option<Engine>,
@@ -117,6 +156,13 @@ pub struct App {
     playlists: Vec<PlaylistSummary>,
     playlist_choices: Vec<PlaylistChoice>,
     playlist_tracks: Vec<Track>,
+    dialog: Option<Dialog>,
+    drag: Option<PlaylistDrag>,
+    menu_submenu: Option<String>,
+    pending_add: Option<String>,
+    pointer: iced::Point,
+    track_menu: Option<TrackMenu>,
+    playlist_menu: Option<PlaylistMenu>,
     favorites: Vec<Track>,
     playlist_name: String,
     new_playlist: String,
@@ -228,13 +274,46 @@ pub enum Message {
     OpenFavorites,
     ToggleFavorite(String),
     ToggleDislike(String),
-    AddToPlaylist { playlist_id: i64, path: String },
+    AddToPlaylist {
+        playlist_id: i64,
+        path: String,
+    },
     RemoveFromPlaylist(String),
+    RenamePlaylistRequested(i64),
+    DeletePlaylistRequested(i64),
+    PickPlaylistIcon(i64),
+    PlaylistIconPicked {
+        id: i64,
+        path: Option<PathBuf>,
+    },
+    ResetPlaylistIcon(i64),
+    DialogText(String),
+    DialogConfirm,
+    DialogCancel,
+    PlaylistDragStart(i64),
+    PlaylistDragOver(usize),
+    PlaylistReleased,
+    MenuSubmenu(Option<String>),
+    MenuCreatePlaylist(String),
+    PointerMoved(iced::Point),
+    OpenTrackMenu {
+        kind: ListKind,
+        path: String,
+        index: usize,
+        track: Track,
+    },
+    CloseTrackMenu,
+    OpenPlaylistMenu(i64),
+    ClosePlaylistMenu,
+    CloseMenus,
     QueueRemove(usize),
     DeleteFromLibrary(String),
     PickLyrics,
     LrcPicked(Option<PathBuf>),
-    LyricsLoaded { path: String, doc: LyricsDoc },
+    LyricsLoaded {
+        path: String,
+        doc: LyricsDoc,
+    },
     ToggleDislikeMode,
     EqToggle,
     EqBand(usize, f32),
@@ -365,6 +444,13 @@ fn boot(external: Arc<Mutex<Receiver<Vec<String>>>>, startup: Vec<String>) -> (A
         playlists: Vec::new(),
         playlist_choices: Vec::new(),
         playlist_tracks: Vec::new(),
+        dialog: None,
+        drag: None,
+        menu_submenu: None,
+        pending_add: None,
+        pointer: iced::Point::ORIGIN,
+        track_menu: None,
+        playlist_menu: None,
         favorites: Vec::new(),
         playlist_name: String::new(),
         new_playlist: String::new(),
@@ -475,6 +561,7 @@ fn action_of(message: &Message) -> Option<String> {
     match message {
         Message::Pump
         | Message::Spectrum
+        | Message::PointerMoved(_)
         | Message::MinimizeDetected(_, Some(false))
         | Message::MinimizeDetected(_, None) => None,
         _ => Some(format!("{message:?}")),
@@ -511,6 +598,25 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
 
     if app.search_open && dismisses_search(&message) {
         app.close_search();
+    }
+
+    if (app.track_menu.is_some() || app.playlist_menu.is_some())
+        && !matches!(
+            &message,
+            Message::PointerMoved(_)
+                | Message::Pump
+                | Message::Spectrum
+                | Message::MinimizeDetected(..)
+                | Message::MenuSubmenu(_)
+                | Message::OpenTrackMenu { .. }
+                | Message::CloseTrackMenu
+                | Message::OpenPlaylistMenu(_)
+                | Message::ClosePlaylistMenu
+        )
+    {
+        app.track_menu = None;
+        app.menu_submenu = None;
+        app.playlist_menu = None;
     }
 
     match message {
@@ -667,15 +773,34 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             Task::batch(tasks)
         }
         Message::Key(event) => {
-            if app.search_open
-                && matches!(
-                    &event,
-                    iced::keyboard::Event::KeyPressed {
-                        key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
-                        ..
-                    }
-                )
-            {
+            let escape = matches!(
+                &event,
+                iced::keyboard::Event::KeyPressed {
+                    key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+                    ..
+                }
+            );
+
+            if escape && app.dialog.is_some() {
+                app.dialog = None;
+                return Task::none();
+            }
+
+            if escape && app.drag.is_some() {
+                app.drag = None;
+                return Task::none();
+            }
+
+            if escape {
+                app.menu_submenu = None;
+            }
+
+            if escape && app.track_menu.is_some() {
+                app.track_menu = None;
+                return Task::none();
+            }
+
+            if app.search_open && escape {
                 app.close_search();
                 return Task::none();
             }
@@ -890,6 +1015,7 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::FolderPicked(None) => Task::none(),
         Message::CreatePlaylist => {
             let name = app.new_playlist.trim().to_owned();
+            app.pending_add = None;
 
             if name.is_empty() {
                 app.error = Some(app.t(Key::PlaylistNameRequired).to_owned());
@@ -980,6 +1106,221 @@ fn update(app: &mut App, message: Message) -> Task<Message> {
             if let (Some(library), Some(id)) = (&app.library, app.active_playlist) {
                 library.remove_from_playlist(id, path);
             }
+            Task::none()
+        }
+        Message::RenamePlaylistRequested(id) => {
+            if let Some(playlist) = app.playlists.iter().find(|playlist| playlist.id == id) {
+                app.dialog = Some(Dialog::Rename {
+                    id,
+                    text: playlist.name.clone(),
+                });
+            }
+            Task::none()
+        }
+        Message::DeletePlaylistRequested(id) => {
+            if let Some(playlist) = app.playlists.iter().find(|playlist| playlist.id == id) {
+                app.dialog = Some(Dialog::Delete {
+                    id,
+                    name: playlist.name.clone(),
+                });
+            }
+            Task::none()
+        }
+        Message::PickPlaylistIcon(id) => Task::perform(
+            async move {
+                rfd::AsyncFileDialog::new()
+                    .add_filter("Image", &["png", "jpg", "jpeg", "webp"])
+                    .pick_file()
+                    .await
+                    .map(|handle| handle.path().to_path_buf())
+            },
+            move |path| Message::PlaylistIconPicked { id, path },
+        ),
+        Message::PlaylistIconPicked { id, path } => {
+            if let (Some(library), Some(path)) = (&app.library, path) {
+                library.set_playlist_icon(id, Some(path.to_string_lossy().into_owned()));
+            }
+            Task::none()
+        }
+        Message::ResetPlaylistIcon(id) => {
+            if let Some(library) = &app.library {
+                library.set_playlist_icon(id, None);
+            }
+            Task::none()
+        }
+        Message::DialogText(value) => {
+            if let Some(dialog) = &mut app.dialog {
+                match dialog {
+                    Dialog::Rename { text, .. } | Dialog::Create { text, .. } => {
+                        *text = value;
+                    }
+                    Dialog::Delete { .. } => {}
+                }
+            }
+            Task::none()
+        }
+        Message::DialogCancel => {
+            app.dialog = None;
+            app.pending_add = None;
+            Task::none()
+        }
+        Message::DialogConfirm => {
+            let Some(dialog) = app.dialog.take() else {
+                return Task::none();
+            };
+
+            match dialog {
+                Dialog::Delete { id, .. } => {
+                    if let Some(library) = &app.library {
+                        library.delete_playlist(id);
+                    }
+
+                    if app.active_playlist == Some(id) {
+                        app.active_playlist = None;
+                        app.screen = Screen::Library;
+                    }
+                }
+                Dialog::Rename { id, text } => {
+                    let name = text.trim().to_owned();
+
+                    if name.is_empty() {
+                        app.dialog = Some(Dialog::Rename { id, text });
+                        return Task::none();
+                    }
+
+                    if let Some(library) = &app.library {
+                        library.rename_playlist(id, name.clone());
+                    }
+
+                    if app.active_playlist == Some(id) {
+                        app.playlist_name = name;
+                    }
+                }
+                Dialog::Create { path, text } => {
+                    let name = text.trim().to_owned();
+
+                    if name.is_empty() {
+                        app.dialog = Some(Dialog::Create { path, text });
+                        return Task::none();
+                    }
+
+                    app.new_playlist = name;
+                    app.pending_add = path;
+
+                    if let Some(library) = &app.library {
+                        library.create_playlist(app.new_playlist.clone());
+                    }
+                }
+            }
+
+            Task::none()
+        }
+        Message::PlaylistDragStart(id) => {
+            if app.playlists.iter().any(|playlist| playlist.id == id) {
+                app.drag = Some(PlaylistDrag {
+                    id,
+                    start: app.pointer,
+                    moved: false,
+                });
+            }
+            Task::none()
+        }
+        Message::PlaylistDragOver(index) => {
+            if let Some(drag) = app.drag.as_mut() {
+                let dx = app.pointer.x - drag.start.x;
+                let dy = app.pointer.y - drag.start.y;
+
+                // A few pixels of slip still count as a click, not a reorder.
+                if dx * dx + dy * dy < 16.0 {
+                    return Task::none();
+                }
+
+                if let Some(from) = app
+                    .playlists
+                    .iter()
+                    .position(|playlist| playlist.id == drag.id)
+                    && from != index
+                {
+                    move_playlist(&mut app.playlists, from, index);
+                    drag.moved = true;
+                }
+            }
+            Task::none()
+        }
+        Message::PlaylistReleased => {
+            let Some(drag) = app.drag.take() else {
+                return Task::none();
+            };
+
+            if drag.moved {
+                if let Some(library) = &app.library {
+                    library.set_playlist_order(
+                        app.playlists.iter().map(|playlist| playlist.id).collect(),
+                    );
+                }
+                return Task::none();
+            }
+
+            update(app, Message::OpenPlaylist(drag.id))
+        }
+        Message::MenuSubmenu(path) => {
+            if app.menu_submenu != path {
+                app.menu_submenu = path;
+            }
+            Task::none()
+        }
+        Message::MenuCreatePlaylist(path) => {
+            app.track_menu = None;
+            app.menu_submenu = None;
+            app.dialog = Some(Dialog::Create {
+                path: Some(path),
+                text: String::new(),
+            });
+            Task::none()
+        }
+        Message::PointerMoved(position) => {
+            app.pointer = position;
+            Task::none()
+        }
+        Message::OpenTrackMenu {
+            kind,
+            path,
+            index,
+            track,
+        } => {
+            app.track_menu = Some(TrackMenu {
+                kind,
+                path,
+                index,
+                track,
+                anchor: app.pointer,
+            });
+            app.playlist_menu = None;
+            app.menu_submenu = None;
+            Task::none()
+        }
+        Message::CloseTrackMenu => {
+            app.track_menu = None;
+            app.menu_submenu = None;
+            Task::none()
+        }
+        Message::OpenPlaylistMenu(id) => {
+            app.track_menu = None;
+            app.menu_submenu = None;
+            app.playlist_menu = Some(PlaylistMenu {
+                id,
+                anchor: app.pointer,
+            });
+            Task::none()
+        }
+        Message::ClosePlaylistMenu => {
+            app.playlist_menu = None;
+            Task::none()
+        }
+        Message::CloseMenus => {
+            app.track_menu = None;
+            app.menu_submenu = None;
+            app.playlist_menu = None;
             Task::none()
         }
         Message::QueueRemove(index) => {
@@ -1328,6 +1669,13 @@ impl App {
             playlists: Vec::new(),
             playlist_choices: Vec::new(),
             playlist_tracks: Vec::new(),
+            dialog: None,
+            drag: None,
+            menu_submenu: None,
+            pending_add: None,
+            pointer: iced::Point::ORIGIN,
+            track_menu: None,
+            playlist_menu: None,
             favorites: Vec::new(),
             playlist_name: String::new(),
             new_playlist: String::new(),
@@ -1366,6 +1714,14 @@ impl App {
             player_bar: theme::ThemePlayerBar::default(),
             pending_close: None,
         }
+    }
+
+    /// Headless state on `screen` at a stable viewport, for snapshot tests.
+    pub fn for_tests_screen(screen: Screen) -> Self {
+        let mut app = Self::for_tests();
+        app.screen = screen;
+        app.window_size = iced::Size::new(1100.0, 680.0);
+        app
     }
 
     fn save_settings(&self) {
@@ -1879,6 +2235,12 @@ impl App {
                     self.active_playlist = Some(id);
                     self.screen = Screen::Playlist(id);
 
+                    if let Some(path) = self.pending_add.take()
+                        && let Some(library) = &self.library
+                    {
+                        library.add_to_playlist(id, path);
+                    }
+
                     if let Some(library) = &self.library {
                         library.playlist_tracks(id);
                     }
@@ -2058,9 +2420,24 @@ fn subscription(app: &App) -> Subscription<Message> {
             iced::Event::Window(iced::window::Event::Resized(size)) => {
                 Some(Message::WindowResized(size))
             }
+            iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
+                Some(Message::PointerMoved(position))
+            }
             _ => None,
         },
     ));
+
+    if app.drag.is_some() {
+        // A release outside the dragged row must still finish the reorder.
+        subscriptions.push(iced::event::listen_with(
+            |event, _status, _window| match event {
+                iced::Event::Mouse(iced::mouse::Event::ButtonReleased(
+                    iced::mouse::Button::Left,
+                )) => Some(Message::PlaylistReleased),
+                _ => None,
+            },
+        ));
+    }
 
     if app.screen == Screen::NowPlaying && app.window.is_some() && !app.game_mode {
         subscriptions.push(iced::time::every(Duration::from_millis(33)).map(|_| Message::Spectrum));
@@ -2109,13 +2486,112 @@ fn view(app: &App, _window: window::Id) -> Element<'_, Message> {
 
     let base: Element<'_, Message> = container(column).width(Fill).height(Fill).into();
 
-    Stack::new()
+    let mut layers = Stack::new()
         .push(background_layer(app))
         .push(base)
-        .push(resize_overlay())
-        .width(Fill)
-        .height(Fill)
-        .into()
+        .push(resize_overlay());
+
+    if app.dialog.is_some() {
+        layers = layers.push(dialog_layer(app));
+    }
+
+    if app.track_menu.is_some() {
+        layers = layers.push(track_menu_layer(app));
+    }
+
+    if app.playlist_menu.is_some() {
+        layers = layers.push(playlist_menu_layer(app));
+    }
+
+    layers.width(Fill).height(Fill).into()
+}
+
+fn dialog_layer(app: &App) -> Element<'_, Message> {
+    let Some(dialog) = &app.dialog else {
+        return Space::new().into();
+    };
+
+    let title = match dialog {
+        Dialog::Delete { .. } => app.t(Key::DeletePlaylistTitle),
+        Dialog::Rename { .. } => app.t(Key::Rename),
+        Dialog::Create { .. } => app.t(Key::CreatePlaylistFromMenu),
+    };
+
+    let confirm = match dialog {
+        Dialog::Delete { .. } => app.t(Key::Delete),
+        Dialog::Rename { .. } => app.t(Key::Rename),
+        Dialog::Create { .. } => app.t(Key::Create),
+    };
+
+    let (value, hint) = match dialog {
+        Dialog::Delete { name, .. } => (
+            format!("{} «{name}»?", app.t(Key::DeletePlaylistTitle)),
+            app.t(Key::DeletePlaylistNote).to_owned(),
+        ),
+        Dialog::Rename { text, .. } => (text.clone(), String::new()),
+        Dialog::Create { text, .. } => (text.clone(), String::new()),
+    };
+
+    let mut body = column![text(title).size(17)].spacing(12).width(Fill);
+
+    if matches!(dialog, Dialog::Delete { .. }) {
+        body = body.push(text(value).size(13));
+        body = body.push(text(hint).size(12).color(app.palette.muted));
+    } else {
+        body = body.push(
+            text(app.t(Key::PlaylistName))
+                .size(12)
+                .color(app.palette.muted),
+        );
+        body = body.push(
+            text_input(app.t(Key::PlaylistName), &value)
+                .id("dialog-input")
+                .on_input(Message::DialogText)
+                .on_submit(Message::DialogConfirm)
+                .padding(10)
+                .style(theme::search(&app.palette)),
+        );
+    }
+
+    body = body.push(
+        row![
+            button(text(app.t(Key::Cancel)).size(13))
+                .on_press(Message::DialogCancel)
+                .padding([8, 14])
+                .style(theme::ghost_button(&app.palette)),
+            button(text(confirm).size(13))
+                .on_press(Message::DialogConfirm)
+                .padding([8, 14])
+                .style(theme::accent_button(&app.palette)),
+        ]
+        .spacing(8),
+    );
+
+    let panel = container(body)
+        .width(Length::Fixed(420.0))
+        .padding(20)
+        .style(theme::panel(&app.palette));
+
+    let backdrop = container(
+        container(panel)
+            .center_x(Fill)
+            .center_y(Fill)
+            .width(Fill)
+            .height(Fill),
+    )
+    .width(Fill)
+    .height(Fill)
+    .style(|_theme| container::Style {
+        background: Some(Background::Color(Color {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 0.55,
+        })),
+        ..container::Style::default()
+    });
+
+    mouse_area(backdrop).on_press(Message::DialogCancel).into()
 }
 
 /// Program that boots a headless application for GUI tests.
@@ -2633,17 +3109,27 @@ fn sidebar(app: &App) -> Element<'_, Message> {
         ]
         .spacing(4);
 
-        for playlist in &app.playlists {
-            playlists = playlists.push(
-                button(text(format!("{} ({})", playlist.name, playlist.tracks)).size(13))
-                    .on_press(Message::OpenPlaylist(playlist.id))
-                    .padding([6, 10])
-                    .width(Fill)
-                    .style(theme::tab(
-                        &app.palette,
-                        app.active_playlist == Some(playlist.id),
-                    )),
-            );
+        for (index, playlist) in app.playlists.iter().enumerate() {
+            let active = app.active_playlist == Some(playlist.id);
+            let row = container(
+                row![
+                    playlist_icon(app, playlist, 32.0),
+                    text(format!("{} ({})", playlist.name, playlist.tracks)).size(13),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            )
+            .padding([4, 8])
+            .width(Fill)
+            .style(theme::row(&app.palette, active));
+
+            let row = mouse_area(row)
+                .on_press(Message::PlaylistDragStart(playlist.id))
+                .on_move(move |_| Message::PlaylistDragOver(index))
+                .on_release(Message::PlaylistReleased)
+                .on_right_press(Message::OpenPlaylistMenu(playlist.id));
+
+            playlists = playlists.push(row);
         }
 
         playlists = playlists.push(
@@ -2677,10 +3163,105 @@ fn sidebar(app: &App) -> Element<'_, Message> {
         .into()
 }
 
+/// Четыре обложки, своя картинка или заглушка с нотой.
+fn playlist_icon<'a>(app: &'a App, playlist: &PlaylistSummary, size: f32) -> Element<'a, Message> {
+    if let Some(path) = &playlist.icon_path {
+        return image(image::Handle::from_path(path))
+            .width(size)
+            .height(size)
+            .content_fit(ContentFit::Cover)
+            .border_radius(6)
+            .into();
+    }
+
+    match playlist.covers.len() {
+        0 => placeholder(app, size),
+        1 => image(image::Handle::from_path(&playlist.covers[0]))
+            .width(size)
+            .height(size)
+            .content_fit(ContentFit::Cover)
+            .border_radius(6)
+            .into(),
+        _ => {
+            let gap = 2.0;
+            let cell = (size - gap) / 2.0;
+            let mut grid = column![].spacing(gap);
+
+            for pair in playlist.covers.chunks(2) {
+                let mut line = row![].spacing(gap);
+                for path in pair {
+                    line = line.push(
+                        image(image::Handle::from_path(path))
+                            .width(cell)
+                            .height(cell)
+                            .content_fit(ContentFit::Cover)
+                            .border_radius(3),
+                    );
+                }
+                if pair.len() == 1 {
+                    line = line.push(placeholder(app, cell));
+                }
+                grid = grid.push(line);
+            }
+
+            grid.into()
+        }
+    }
+}
+
+fn playlist_menu<'a>(app: &'a App, id: i64, has_icon: bool) -> Element<'a, Message> {
+    let item = |icon: Icon, label: String, message: Message| -> Element<'a, Message> {
+        button(
+            row![
+                icons::icon(icon, app.palette.text, 15.0),
+                text(label).size(13),
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center),
+        )
+        .on_press(message)
+        .padding([7, 10])
+        .width(Fill)
+        .style(theme::ghost_button(&app.palette))
+        .into()
+    };
+
+    let mut menu = column![]
+        .spacing(2)
+        .width(Length::Fixed(220.0))
+        .push(item(
+            Icon::Pencil,
+            app.t(Key::Rename).to_owned(),
+            Message::RenamePlaylistRequested(id),
+        ))
+        .push(item(
+            Icon::Trash,
+            app.t(Key::Delete).to_owned(),
+            Message::DeletePlaylistRequested(id),
+        ))
+        .push(item(
+            Icon::Image,
+            app.t(Key::ChangeIcon).to_owned(),
+            Message::PickPlaylistIcon(id),
+        ));
+
+    if has_icon {
+        menu = menu.push(item(
+            Icon::Close,
+            app.t(Key::ResetIcon).to_owned(),
+            Message::ResetPlaylistIcon(id),
+        ));
+    }
+
+    container(menu)
+        .padding(6)
+        .style(theme::panel(&app.palette))
+        .into()
+}
+
 fn favorites_view(app: &App) -> Element<'_, Message> {
     saved_view(app, app.t(Key::Favorites).to_owned(), &app.favorites, None)
 }
-
 fn playlist_view(app: &App) -> Element<'_, Message> {
     let title = app
         .active_playlist
@@ -2836,7 +3417,7 @@ impl std::fmt::Display for PlaylistChoice {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ListKind {
+pub enum ListKind {
     Library,
     Favorites,
     Playlist,
@@ -2854,20 +3435,14 @@ enum MenuAction {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum MenuLabel {
-    Key(Key),
-    Playlist(String),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 struct MenuEntry {
     icon: Icon,
-    label: MenuLabel,
+    label: Key,
     action: MenuAction,
 }
 
 /// Builds the context-menu entries for a track row.
-fn track_menu(kind: ListKind, track: &Track, playlists: &[PlaylistChoice]) -> Vec<MenuEntry> {
+fn track_menu(kind: ListKind, track: &Track) -> Vec<MenuEntry> {
     let mut entries = vec![
         MenuEntry {
             icon: if track.favorite {
@@ -2875,46 +3450,44 @@ fn track_menu(kind: ListKind, track: &Track, playlists: &[PlaylistChoice]) -> Ve
             } else {
                 Icon::Heart
             },
-            label: MenuLabel::Key(if track.favorite {
+            label: if track.favorite {
                 Key::RemoveFromFavorites
             } else {
                 Key::Like
-            }),
+            },
             action: MenuAction::ToggleFavorite,
         },
         MenuEntry {
             icon: Icon::ThumbsDown,
-            label: MenuLabel::Key(if track.disliked {
+            label: if track.disliked {
                 Key::ClearDislike
             } else {
                 Key::Dislike
-            }),
+            },
             action: MenuAction::ToggleDisliked,
         },
     ];
 
-    for playlist in playlists {
-        entries.push(MenuEntry {
-            icon: Icon::ListMusic,
-            label: MenuLabel::Playlist(playlist.name.clone()),
-            action: MenuAction::AddToPlaylist(playlist.id),
-        });
-    }
+    entries.push(MenuEntry {
+        icon: Icon::ListMusic,
+        label: Key::AddToPlaylist,
+        action: MenuAction::AddToPlaylist(0),
+    });
 
     match kind {
         ListKind::Library | ListKind::Favorites => entries.push(MenuEntry {
             icon: Icon::Trash,
-            label: MenuLabel::Key(Key::DeleteFromLibrary),
+            label: Key::DeleteFromLibrary,
             action: MenuAction::DeleteFromLibrary,
         }),
         ListKind::Playlist => entries.push(MenuEntry {
             icon: Icon::Close,
-            label: MenuLabel::Key(Key::RemoveFromPlaylist),
+            label: Key::RemoveFromPlaylist,
             action: MenuAction::RemoveFromPlaylist,
         }),
         ListKind::Queue => entries.push(MenuEntry {
             icon: Icon::Close,
-            label: MenuLabel::Key(Key::RemoveFromQueue),
+            label: Key::RemoveFromQueue,
             action: MenuAction::RemoveFromQueue,
         }),
     }
@@ -3114,15 +3687,86 @@ fn track_row<'a>(
 
     let info = mouse_area(line)
         .on_press(message)
+        .on_right_press(Message::OpenTrackMenu {
+            kind,
+            path: track.path.clone(),
+            index,
+            track: track.clone(),
+        })
         .interaction(iced::mouse::Interaction::Pointer);
 
-    let body: Element<'a, Message> = container(info)
+    container(info)
         .padding(row_padding)
         .width(Fill)
         .style(theme::row(&app.palette, playing))
-        .into();
+        .into()
+}
 
-    ContextMenu::new(body, move || menu_overlay(app, kind, track, index)).into()
+/// Places a menu layer at `origin` with a backdrop that closes it on an
+/// outside click. The menu is the last child, so it takes the pointer first.
+fn menu_stack<'a>(origin: iced::Point, content: Element<'a, Message>) -> Element<'a, Message> {
+    let backdrop =
+        mouse_area(container(Space::new()).width(Fill).height(Fill)).on_press(Message::CloseMenus);
+
+    Stack::new()
+        .push(backdrop)
+        .push(
+            column![
+                Space::new().height(Length::Fixed(origin.y)),
+                row![Space::new().width(Length::Fixed(origin.x)), content],
+            ]
+            .width(Fill)
+            .height(Fill),
+        )
+        .into()
+}
+
+fn menu_origin(pointer: iced::Point, window: iced::Size, menu: iced::Size) -> iced::Point {
+    const MARGIN: f32 = 8.0;
+
+    let x = (window.width - menu.width - MARGIN).max(MARGIN);
+    let y = (window.height - menu.height - MARGIN).max(MARGIN);
+
+    iced::Point::new(pointer.x.clamp(MARGIN, x), pointer.y.clamp(MARGIN, y))
+}
+
+fn track_menu_layer(app: &App) -> Element<'_, Message> {
+    let Some(menu) = &app.track_menu else {
+        return Space::new().into();
+    };
+
+    let entries = track_menu(menu.kind, &menu.track);
+    let submenu = app.menu_submenu.as_deref() == Some(menu.path.as_str());
+    let width = MENU_WIDTH + 12.0 + if submenu { SUBMENU_WIDTH + 4.0 } else { 0.0 };
+    let height = menu_height(entries.len()) + 12.0;
+    let origin = menu_origin(menu.anchor, app.window_size, iced::Size::new(width, height));
+
+    menu_stack(
+        origin,
+        menu_overlay(app, menu.kind, &menu.track, menu.index),
+    )
+}
+
+/// The playlist right-click menu, anchored at the cursor.
+fn playlist_menu_layer(app: &App) -> Element<'_, Message> {
+    let Some(menu) = &app.playlist_menu else {
+        return Space::new().into();
+    };
+    let Some(playlist) = app.playlists.iter().find(|playlist| playlist.id == menu.id) else {
+        return Space::new().into();
+    };
+
+    let height = menu_height(4) + 12.0;
+    let origin = menu_origin(
+        menu.anchor,
+        app.window_size,
+        iced::Size::new(220.0 + 12.0, height),
+    );
+
+    menu_stack(
+        origin,
+        playlist_menu(app, playlist.id, playlist.icon_path.is_some()),
+    )
 }
 
 fn menu_overlay<'a>(
@@ -3131,50 +3775,93 @@ fn menu_overlay<'a>(
     track: &'a Track,
     index: usize,
 ) -> Element<'a, Message> {
-    let entries = track_menu(kind, track, &app.playlist_choices);
+    let entries = track_menu(kind, track);
     let height = menu_height(entries.len());
-    let mut menu = column![].spacing(2).width(Length::Fixed(240.0));
+    let mut menu = column![].spacing(2).width(Length::Fixed(MENU_WIDTH));
+    let mut add_row = 0usize;
+    let submenu_open = app.menu_submenu.as_deref() == Some(track.path.as_str());
 
-    for entry in entries {
-        let label = match &entry.label {
-            MenuLabel::Key(key) => app.t(*key).to_owned(),
-            MenuLabel::Playlist(name) => format!("{}: {name}", app.t(Key::AddToPlaylist)),
-        };
+    for (row, entry) in entries.iter().enumerate() {
+        let label = app.t(entry.label).to_owned();
 
-        menu = menu.push(
-            button(
-                row![
-                    icons::icon(entry.icon, app.palette.text, 15.0),
-                    text(label).size(13),
-                ]
-                .spacing(10)
-                .align_y(Alignment::Center),
-            )
-            .on_press(menu_message(entry.action, track, index))
-            .padding([7, 10])
-            .width(Fill)
-            .style(theme::ghost_button(&app.palette)),
-        );
+        let item = button(
+            row![
+                icons::icon(entry.icon, app.palette.text, 15.0),
+                text(label).size(13),
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center),
+        )
+        .on_press(menu_message(entry.action, track, index))
+        .padding([7, 10])
+        .width(Fill)
+        .style(theme::ghost_button(&app.palette));
+
+        if matches!(entry.action, MenuAction::AddToPlaylist(_)) {
+            add_row = row;
+            menu = menu.push(mouse_area(item).on_move({
+                let path = track.path.clone();
+                move |_| Message::MenuSubmenu(Some(path.clone()))
+            }));
+        } else {
+            menu = menu.push(item);
+        }
     }
 
-    container(
+    let main = container(
         scrollable(menu)
-            .width(Length::Fixed(240.0))
+            .width(Length::Fixed(MENU_WIDTH))
             .height(Length::Fixed(height)),
     )
     .padding(6)
-    .style(theme::panel(&app.palette))
-    .into()
+    .style(theme::panel(&app.palette));
+
+    if !submenu_open {
+        return main.into();
+    }
+
+    let mut list = column![].spacing(2).width(Length::Fixed(SUBMENU_WIDTH));
+    for choice in &app.playlist_choices {
+        list = list.push(
+            button(text(choice.name.clone()).size(13))
+                .on_press(Message::AddToPlaylist {
+                    playlist_id: choice.id,
+                    path: track.path.clone(),
+                })
+                .padding([7, 10])
+                .width(Fill)
+                .style(theme::ghost_button(&app.palette)),
+        );
+    }
+    list = list.push(
+        button(text(app.t(Key::CreatePlaylistFromMenu)).size(13))
+            .on_press(Message::MenuCreatePlaylist(track.path.clone()))
+            .padding([7, 10])
+            .width(Fill)
+            .style(theme::ghost_button(&app.palette)),
+    );
+
+    let submenu = column![
+        Space::new()
+            .height(add_row as f32 * MENU_ROW_HEIGHT)
+            .width(Length::Fixed(0.0)),
+        container(
+            scrollable(list)
+                .width(Length::Fixed(SUBMENU_WIDTH))
+                .height(Length::Fixed(menu_height(app.playlist_choices.len() + 1))),
+        )
+        .padding(6)
+        .style(theme::panel(&app.palette)),
+    ];
+
+    container(row![main, submenu].spacing(4)).into()
 }
 
 fn menu_message(action: MenuAction, track: &Track, index: usize) -> Message {
     match action {
         MenuAction::ToggleFavorite => Message::ToggleFavorite(track.path.clone()),
         MenuAction::ToggleDisliked => Message::ToggleDislike(track.path.clone()),
-        MenuAction::AddToPlaylist(playlist_id) => Message::AddToPlaylist {
-            playlist_id,
-            path: track.path.clone(),
-        },
+        MenuAction::AddToPlaylist(_) => Message::MenuSubmenu(Some(track.path.clone())),
         MenuAction::RemoveFromPlaylist => Message::RemoveFromPlaylist(track.path.clone()),
         MenuAction::RemoveFromQueue => Message::QueueRemove(index),
         MenuAction::DeleteFromLibrary => Message::DeleteFromLibrary(track.path.clone()),
@@ -4078,6 +4765,16 @@ fn library_request(sort: SortKey, descending: bool) -> TrackFilter {
     }
 }
 
+/// Moves the dragged playlist to a new slot, keeping every other row in order.
+fn move_playlist(playlists: &mut Vec<PlaylistSummary>, from: usize, to: usize) {
+    if from == to || from >= playlists.len() || to >= playlists.len() {
+        return;
+    }
+
+    let playlist = playlists.remove(from);
+    playlists.insert(to, playlist);
+}
+
 fn remove_from_queue(
     queue: &[Track],
     index: usize,
@@ -4848,7 +5545,7 @@ mod tests {
         ));
         assert!(matches!(
             menu_message(MenuAction::AddToPlaylist(5), &track, 0),
-            Message::AddToPlaylist { playlist_id: 5, .. }
+            Message::MenuSubmenu(Some(path)) if path == track.path
         ));
     }
 
@@ -4859,41 +5556,254 @@ mod tests {
         assert_eq!(menu_height(3), 3.0 * 32.0 + 2.0 * 2.0 + 12.0);
         assert_eq!(menu_height(100), MENU_MAX_HEIGHT);
     }
+
+    #[test]
+    fn menu_origin_stays_inside_the_window() {
+        let window = iced::Size::new(800.0, 600.0);
+        let menu = iced::Size::new(300.0, 200.0);
+
+        assert_eq!(
+            menu_origin(iced::Point::new(5.0, 5.0), window, menu),
+            iced::Point::new(8.0, 8.0)
+        );
+        assert_eq!(
+            menu_origin(iced::Point::new(700.0, 500.0), window, menu),
+            iced::Point::new(492.0, 392.0)
+        );
+    }
+
+    #[test]
+    fn playlist_menu_opens_and_closes() {
+        let mut app = App::for_tests();
+        app.playlists = vec![playlist_summary(7, "Mix")];
+
+        let _ = update(&mut app, Message::OpenPlaylistMenu(7));
+        assert_eq!(app.playlist_menu.map(|menu| menu.id), Some(7));
+
+        let _ = update(&mut app, Message::CloseMenus);
+        assert!(app.playlist_menu.is_none());
+    }
+
+    #[test]
+    fn cancelled_create_does_not_reuse_the_track() {
+        let mut app = App::for_tests();
+        let track = library_track("One");
+
+        let _ = update(&mut app, Message::MenuCreatePlaylist(track.path.clone()));
+        let _ = update(&mut app, Message::DialogText(String::from("Road")));
+        let _ = update(&mut app, Message::DialogConfirm);
+        assert_eq!(app.pending_add.as_deref(), Some(track.path.as_str()));
+
+        // A cancelled dialog must not leave the track queued for a later playlist.
+        let _ = update(&mut app, Message::DialogCancel);
+        assert!(app.pending_add.is_none());
+    }
+
+    #[test]
+    fn create_playlist_from_menu_queues_the_track() {
+        let mut app = App::for_tests();
+        let track = library_track("One");
+
+        let _ = update(
+            &mut app,
+            Message::OpenTrackMenu {
+                kind: ListKind::Library,
+                path: track.path.clone(),
+                index: 0,
+                track: track.clone(),
+            },
+        );
+        let _ = update(&mut app, Message::MenuCreatePlaylist(track.path.clone()));
+        assert!(matches!(
+            app.dialog,
+            Some(Dialog::Create { ref path, .. })
+                if path.as_deref() == Some(track.path.as_str())
+        ));
+
+        let _ = update(&mut app, Message::DialogText(String::from("Road")));
+        let _ = update(&mut app, Message::DialogConfirm);
+
+        assert!(app.dialog.is_none());
+        assert_eq!(app.new_playlist, "Road");
+        assert_eq!(app.pending_add.as_deref(), Some(track.path.as_str()));
+    }
+
+    #[test]
+    fn right_click_opens_the_track_menu_with_a_submenu() {
+        use iced_test::Simulator;
+
+        let window_id = window::Id::unique();
+        let mut app = App::for_tests();
+        let track = library_track("One");
+        app.tracks = vec![track.clone()];
+
+        let _ = update(
+            &mut app,
+            Message::OpenTrackMenu {
+                kind: ListKind::Library,
+                path: track.path.clone(),
+                index: 0,
+                track: track.clone(),
+            },
+        );
+        assert!(app.track_menu.is_some());
+
+        let _ = update(&mut app, Message::MenuSubmenu(Some(track.path.clone())));
+        {
+            let mut simulator = Simulator::new(view(&app, window_id));
+            assert!(
+                simulator.find(String::from("Создать плейлист…")).is_ok(),
+                "the add-to-playlist submenu must offer creating a playlist"
+            );
+        }
+
+        {
+            let mut simulator = Simulator::new(view(&app, window_id));
+            simulator
+                .click(String::from("В плейлист"))
+                .expect("the add-to-playlist row must be clickable");
+            assert!(
+                simulator
+                    .into_messages()
+                    .any(|message| matches!(message, Message::MenuSubmenu(Some(_)))),
+                "clicking the row must ask for the submenu"
+            );
+        }
+
+        let _ = update(
+            &mut app,
+            Message::PointerMoved(iced::Point::new(300.0, 300.0)),
+        );
+        assert!(app.track_menu.is_some(), "moving the cursor keeps the menu");
+
+        let _ = update(&mut app, Message::Pump);
+        assert!(app.track_menu.is_some(), "the playback tick keeps the menu");
+
+        let _ = update(&mut app, Message::SearchClosed);
+        assert!(app.track_menu.is_none(), "any other action closes the menu");
+    }
+
+    fn playlist_summary(id: i64, name: &str) -> PlaylistSummary {
+        PlaylistSummary {
+            id,
+            name: name.to_owned(),
+            tracks: 0,
+            icon_path: None,
+            covers: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn reorder_moves_item() {
+        let mut playlists = vec![
+            playlist_summary(1, "One"),
+            playlist_summary(2, "Two"),
+            playlist_summary(3, "Three"),
+        ];
+
+        move_playlist(&mut playlists, 0, 2);
+        assert_eq!(
+            playlists
+                .iter()
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Two", "Three", "One"]
+        );
+
+        move_playlist(&mut playlists, 2, 2);
+        move_playlist(&mut playlists, 5, 0);
+        assert_eq!(playlists.len(), 3);
+    }
+
+    #[test]
+    fn drag_reorders_and_plain_click_opens() {
+        let mut app = App::for_tests();
+        app.playlists = vec![
+            playlist_summary(1, "One"),
+            playlist_summary(2, "Two"),
+            playlist_summary(3, "Three"),
+        ];
+
+        let _ = update(&mut app, Message::PlaylistDragStart(2));
+        assert!(app.drag.is_some());
+
+        // A tiny slip is a click, not a drag.
+        let _ = update(&mut app, Message::PointerMoved(iced::Point::new(2.0, 0.0)));
+        let _ = update(&mut app, Message::PlaylistDragOver(0));
+        assert_eq!(app.playlists[0].id, 1);
+
+        let _ = update(&mut app, Message::PointerMoved(iced::Point::new(0.0, 40.0)));
+        let _ = update(&mut app, Message::PlaylistDragOver(0));
+        assert_eq!(app.playlists[0].id, 2);
+        assert!(app.drag.expect("still dragging").moved);
+        let _ = update(&mut app, Message::PlaylistReleased);
+        assert!(app.drag.is_none());
+        assert_eq!(app.screen, Screen::Library);
+
+        let _ = update(&mut app, Message::PlaylistDragStart(3));
+        let _ = update(&mut app, Message::PlaylistReleased);
+        assert_eq!(app.screen, Screen::Playlist(3));
+        assert_eq!(app.active_playlist, Some(3));
+    }
+
+    #[test]
+    fn playlist_dialogs_open_and_close() {
+        let mut app = App::for_tests();
+        app.playlists = vec![playlist_summary(7, "Mix")];
+
+        let _ = update(&mut app, Message::DeletePlaylistRequested(7));
+        assert_eq!(
+            app.dialog,
+            Some(Dialog::Delete {
+                id: 7,
+                name: String::from("Mix")
+            })
+        );
+        let _ = update(&mut app, Message::DialogCancel);
+        assert!(app.dialog.is_none());
+
+        let _ = update(
+            &mut app,
+            Message::MenuCreatePlaylist(String::from("/music/a.mp3")),
+        );
+        assert!(matches!(
+            app.dialog,
+            Some(Dialog::Create { path: Some(_), .. })
+        ));
+        let _ = update(&mut app, Message::DialogText(String::from("  ")));
+        assert!(app.dialog.is_some(), "a blank name must keep the dialog");
+    }
     #[test]
     fn menu_actions_depend_on_source() {
-        let playlists = vec![PlaylistChoice {
-            id: 4,
-            name: String::from("Mix"),
-        }];
         let mut track = library_track("One");
         track.favorite = true;
 
-        let library = track_menu(ListKind::Library, &track, &playlists);
+        let library = track_menu(ListKind::Library, &track);
         let actions: Vec<MenuAction> = library.iter().map(|entry| entry.action).collect();
         assert_eq!(
             actions,
             vec![
                 MenuAction::ToggleFavorite,
                 MenuAction::ToggleDisliked,
-                MenuAction::AddToPlaylist(4),
+                MenuAction::AddToPlaylist(0),
                 MenuAction::DeleteFromLibrary,
             ]
         );
-        assert_eq!(library[0].label, MenuLabel::Key(Key::RemoveFromFavorites));
+        assert_eq!(library[0].label, Key::RemoveFromFavorites);
         assert_eq!(
             library[2].label,
-            MenuLabel::Playlist(String::from("Mix")),
-            "the playlist item must name the target playlist"
+            Key::AddToPlaylist,
+            "one item opens the playlist submenu"
         );
 
-        let queue = track_menu(ListKind::Queue, &track, &[]);
-        assert_eq!(queue.len(), 3, "without playlists there is no add item");
+        let queue = track_menu(ListKind::Queue, &track);
+        assert_eq!(queue.len(), 4);
         assert_eq!(
             queue.last().expect("source action").action,
             MenuAction::RemoveFromQueue
         );
 
-        let playlist = track_menu(ListKind::Playlist, &track, &[]);
+        let playlist = track_menu(ListKind::Playlist, &track);
         assert_eq!(
             playlist.last().expect("source action").action,
             MenuAction::RemoveFromPlaylist

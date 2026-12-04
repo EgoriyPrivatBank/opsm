@@ -40,6 +40,10 @@ pub struct PlaylistSummary {
     pub id: i64,
     pub name: String,
     pub tracks: usize,
+    /// The user's own cover for this playlist, if one was chosen.
+    pub icon_path: Option<String>,
+    /// Up to four track covers used for the automatic mosaic.
+    pub covers: Vec<String>,
 }
 
 /// What happened to the track that just left playback.
@@ -176,6 +180,11 @@ pub enum DbCommand {
         name: String,
     },
     DeletePlaylist(i64),
+    SetPlaylistOrder(Vec<i64>),
+    SetPlaylistIcon {
+        id: i64,
+        path: Option<String>,
+    },
     AddToPlaylist {
         playlist_id: i64,
         path: String,
@@ -334,6 +343,14 @@ impl Library {
 
     pub fn delete_playlist(&self, id: i64) {
         let _ = self.commands.send(DbCommand::DeletePlaylist(id));
+    }
+
+    pub fn set_playlist_order(&self, ids: Vec<i64>) {
+        let _ = self.commands.send(DbCommand::SetPlaylistOrder(ids));
+    }
+
+    pub fn set_playlist_icon(&self, id: i64, path: Option<String>) {
+        let _ = self.commands.send(DbCommand::SetPlaylistIcon { id, path });
     }
 
     pub fn add_to_playlist(&self, playlist_id: i64, path: String) {

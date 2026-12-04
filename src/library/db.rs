@@ -93,7 +93,9 @@ impl Db {
                  CREATE TABLE IF NOT EXISTS playlists (
                     id INTEGER PRIMARY KEY,
                     name TEXT NOT NULL,
-                    created_at INTEGER NOT NULL
+                    created_at INTEGER NOT NULL,
+                    position INTEGER NOT NULL DEFAULT 0,
+                    icon_path TEXT
                  );
                  CREATE TABLE IF NOT EXISTS playlist_items (
                     playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
@@ -106,19 +108,9 @@ impl Db {
             .map_err(|error| error.to_string())
     }
 
-    /// Adds stage 5 columns to a database created by an older version.
+    /// Adds columns introduced after the first release to old databases.
     fn migrate(&self) -> Result<(), String> {
-        let mut statement = self
-            .connection
-            .prepare("PRAGMA table_info(tracks)")
-            .map_err(|error| error.to_string())?;
-        let existing: HashSet<String> = statement
-            .query_map([], |row| row.get::<_, String>(1))
-            .map_err(|error| error.to_string())?
-            .collect::<Result<_, _>>()
-            .map_err(|error| error.to_string())?;
-
-        let columns = [
+        let tracks = [
             ("weight", "REAL NOT NULL DEFAULT 1.0"),
             ("weight_changed_at", "INTEGER NOT NULL DEFAULT 0"),
             ("favorite", "INTEGER NOT NULL DEFAULT 0"),
@@ -129,21 +121,39 @@ impl Db {
             ("replay_checked", "INTEGER NOT NULL DEFAULT 0"),
             ("missing", "INTEGER NOT NULL DEFAULT 0"),
         ];
+        let playlists = [
+            ("position", "INTEGER NOT NULL DEFAULT 0"),
+            ("icon_path", "TEXT"),
+        ];
 
         let transaction = self
             .connection
             .unchecked_transaction()
             .map_err(|error| error.to_string())?;
 
-        for (name, kind) in columns {
-            if !existing.contains(name) {
-                transaction
-                    .execute(&format!("ALTER TABLE tracks ADD COLUMN {name} {kind}"), [])
-                    .map_err(|error| error.to_string())?;
+        for (table, columns) in [("tracks", &tracks[..]), ("playlists", &playlists[..])] {
+            let existing = Self::table_columns(&transaction, table)?;
+            for (name, kind) in columns {
+                if !existing.contains(*name) {
+                    transaction
+                        .execute(&format!("ALTER TABLE {table} ADD COLUMN {name} {kind}"), [])
+                        .map_err(|error| error.to_string())?;
+                }
             }
         }
 
         transaction.commit().map_err(|error| error.to_string())
+    }
+
+    fn table_columns(connection: &Connection, table: &str) -> Result<HashSet<String>, String> {
+        let mut statement = connection
+            .prepare(&format!("PRAGMA table_info({table})"))
+            .map_err(|error| error.to_string())?;
+        statement
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(|error| error.to_string())?
+            .collect::<Result<_, _>>()
+            .map_err(|error| error.to_string())
     }
 
     pub fn begin_scan(&mut self, roots: &[PathBuf], total: usize) -> Result<(), String> {
@@ -405,36 +415,98 @@ impl Db {
         let mut statement = self
             .connection
             .prepare(
-                "SELECT p.id, p.name, COUNT(i.path)
+                "SELECT p.id, p.name, COUNT(i.path), p.icon_path
                  FROM playlists p LEFT JOIN playlist_items i ON i.playlist_id = p.id
-                 GROUP BY p.id ORDER BY p.name COLLATE NOCASE",
+                 GROUP BY p.id ORDER BY p.position, p.name COLLATE NOCASE",
             )
             .map_err(|error| error.to_string())?;
 
-        let rows = statement
+        let mut playlists: Vec<PlaylistSummary> = statement
             .query_map([], |row| {
                 Ok(PlaylistSummary {
                     id: row.get(0)?,
                     name: row.get(1)?,
                     tracks: row.get::<_, i64>(2)? as usize,
+                    icon_path: row.get(3)?,
+                    covers: Vec::new(),
                 })
             })
+            .map_err(|error| error.to_string())?
+            .collect::<Result<_, _>>()
             .map_err(|error| error.to_string())?;
 
-        rows.collect::<Result<Vec<_>, _>>()
-            .map_err(|error| error.to_string())
+        drop(statement);
+
+        let mut covers = self
+            .connection
+            .prepare(
+                "SELECT t.cover_ref FROM playlist_items i
+                 JOIN tracks t ON t.path = i.path
+                 WHERE i.playlist_id = ?1 AND t.cover_ref IS NOT NULL AND t.cover_ref <> ''
+                 ORDER BY i.position LIMIT 4",
+            )
+            .map_err(|error| error.to_string())?;
+
+        for playlist in &mut playlists {
+            playlist.covers = covers
+                .query_map(params![playlist.id], |row| row.get::<_, String>(0))
+                .map_err(|error| error.to_string())?
+                .collect::<Result<_, _>>()
+                .map_err(|error| error.to_string())?;
+        }
+
+        Ok(playlists)
     }
 
     pub fn create_playlist(&mut self, name: &str) -> Result<i64, String> {
         let name = checked_name(name)?;
+        let position: i64 = self
+            .connection
+            .query_row(
+                "SELECT COALESCE(MAX(position), -1) + 1 FROM playlists",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|error| error.to_string())?;
+
         self.connection
             .execute(
-                "INSERT INTO playlists (name, created_at) VALUES (?1, ?2)",
-                params![name, now()],
+                "INSERT INTO playlists (name, created_at, position) VALUES (?1, ?2, ?3)",
+                params![name, now(), position],
             )
             .map_err(|error| error.to_string())?;
 
         Ok(self.connection.last_insert_rowid())
+    }
+
+    /// Stores the sidebar order; the list is expected to contain every playlist.
+    pub fn set_playlist_order(&mut self, ids: &[i64]) -> Result<(), String> {
+        let transaction = self
+            .connection
+            .unchecked_transaction()
+            .map_err(|error| error.to_string())?;
+
+        for (position, id) in ids.iter().enumerate() {
+            transaction
+                .execute(
+                    "UPDATE playlists SET position = ?1 WHERE id = ?2",
+                    params![position as i64, id],
+                )
+                .map_err(|error| error.to_string())?;
+        }
+
+        transaction.commit().map_err(|error| error.to_string())
+    }
+
+    pub fn set_playlist_icon(&mut self, id: i64, icon: Option<&str>) -> Result<(), String> {
+        self.connection
+            .execute(
+                "UPDATE playlists SET icon_path = ?1 WHERE id = ?2",
+                params![icon, id],
+            )
+            .map_err(|error| error.to_string())?;
+
+        Ok(())
     }
 
     pub fn rename_playlist(&mut self, id: i64, name: &str) -> Result<(), String> {
@@ -985,6 +1057,20 @@ pub fn run(
                     let _ = events.send(LibraryEvent::Error(error));
                 }
             },
+            DbCommand::SetPlaylistOrder(ids) => match db.set_playlist_order(&ids) {
+                Ok(()) => refresh_playlists(&db, &events),
+                Err(error) => {
+                    let _ = events.send(LibraryEvent::Error(error));
+                }
+            },
+            DbCommand::SetPlaylistIcon { id, path } => {
+                match db.set_playlist_icon(id, path.as_deref()) {
+                    Ok(()) => refresh_playlists(&db, &events),
+                    Err(error) => {
+                        let _ = events.send(LibraryEvent::Error(error));
+                    }
+                }
+            }
             DbCommand::AddToPlaylist { playlist_id, path } => {
                 match db.add_to_playlist(playlist_id, &path) {
                     Ok(()) => {
@@ -1425,6 +1511,105 @@ mod tests {
         let tracks = db.playlist_tracks(id).unwrap();
         assert!(!tracks[0].missing);
         assert_eq!(tracks[0].title, "One");
+    }
+
+    #[test]
+    fn playlist_order_survives_restart() {
+        let path =
+            std::env::temp_dir().join(format!("opsm-playlist-order-{}.db", std::process::id()));
+        remove_database(&path);
+
+        let (alpha, beta, gamma) = {
+            let mut db = Db::open(&path).unwrap();
+            let alpha = db.create_playlist("Альфа").unwrap();
+            let beta = db.create_playlist("Бета").unwrap();
+            let gamma = db.create_playlist("Гамма").unwrap();
+            db.set_playlist_order(&[gamma, alpha, beta]).unwrap();
+            (alpha, beta, gamma)
+        };
+
+        let db = Db::open(&path).unwrap();
+        let order: Vec<i64> = db.playlists().unwrap().iter().map(|p| p.id).collect();
+        assert_eq!(
+            order,
+            vec![gamma, alpha, beta],
+            "the playlist order must survive a restart"
+        );
+
+        drop(db);
+        remove_database(&path);
+    }
+
+    #[test]
+    fn playlist_icon_roundtrip() {
+        let mut db = Db::open_in_memory().unwrap();
+        let id = db.create_playlist("Дорога").unwrap();
+
+        db.set_playlist_icon(id, Some("/icons/summer.png")).unwrap();
+        assert_eq!(
+            db.playlists().unwrap()[0].icon_path.as_deref(),
+            Some("/icons/summer.png")
+        );
+
+        db.set_playlist_icon(id, None).unwrap();
+        assert!(
+            db.playlists().unwrap()[0].icon_path.is_none(),
+            "a reset must clear the custom icon"
+        );
+    }
+
+    #[test]
+    fn playlist_covers_are_limited_to_four() {
+        let mut db = Db::open_in_memory().unwrap();
+        let mut inputs = Vec::new();
+        for title in ["One", "Two", "Three", "Four", "Five"] {
+            let mut track = input(title, "Band", "Album");
+            track.cover_kind = String::from("image");
+            track.cover_ref = Some(format!("/covers/{title}.png"));
+            inputs.push(track);
+        }
+        db.apply_batch(&inputs).unwrap();
+
+        let id = db.create_playlist("Дорога").unwrap();
+        for track in &inputs {
+            db.add_to_playlist(id, &track.path).unwrap();
+        }
+
+        let covers = db.playlists().unwrap()[0].covers.clone();
+        assert_eq!(covers.len(), 4, "at most four covers make the mosaic");
+        assert_eq!(covers[0], "/covers/One.png");
+        assert_eq!(covers[3], "/covers/Four.png");
+    }
+
+    #[test]
+    fn playlist_columns_migrate_from_an_old_database() {
+        let path =
+            std::env::temp_dir().join(format!("opsm-playlist-migrate-{}.db", std::process::id()));
+        remove_database(&path);
+
+        {
+            let connection = Connection::open(&path).unwrap();
+            connection
+                .execute_batch(
+                    "CREATE TABLE playlists (
+                        id INTEGER PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        created_at INTEGER NOT NULL
+                     );
+                     INSERT INTO playlists (name, created_at) VALUES ('Старый', 1);",
+                )
+                .unwrap();
+        }
+
+        {
+            let db = Db::open(&path).unwrap();
+            let playlists = db.playlists().unwrap();
+            assert_eq!(playlists.len(), 1);
+            assert!(playlists[0].icon_path.is_none());
+            assert!(playlists[0].covers.is_empty());
+        }
+
+        remove_database(&path);
     }
 
     #[test]
