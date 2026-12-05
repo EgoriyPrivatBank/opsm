@@ -1,11 +1,11 @@
-﻿cargo :     Fetching advisory database from `https://github.com/RustSec/advisory-db.git`
+cargo :     Fetching advisory database from `https://github.com/RustSec/advisory-db.git`
 строка:2 знак:1
-+ cargo audit 2>&1 | Out-File -FilePath "E:\vibecoded\music-player-rust ...
++ cargo audit 2>&1 | Out-File -FilePath "<repo> ...
 + ~~~~~~~~~~~~~~~~
     + CategoryInfo          : NotSpecified: (    Fetching ad...dvisory-db.git`:String) [], RemoteException
     + FullyQualifiedErrorId : NativeCommandError
  
-      Loaded 1596 security advisories (from C:\Users\Yehor\.cargo\advisory-db)
+      Loaded 1596 security advisories (from <cargo-home>\advisory-db)
     Updating crates.io index
     Scanning Cargo.lock for vulnerabilities (543 crate dependencies)
 Crate:     paste

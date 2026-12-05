@@ -1,4 +1,23 @@
+# Build output
 /target
-*.pdb
-*.log
+
+# Local music and playback databases
 /test-music
+*.db
+*.db-wal
+*.db-shm
+
+# Logs, crash reports and temporary files
+*.log
+crash-*.txt
+*.tmp
+*.bak
+
+# Generated knowledge-graph output (rebuilt with graphify)
+/graphify-out
+
+# IDE and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
