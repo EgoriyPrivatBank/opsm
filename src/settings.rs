@@ -29,6 +29,7 @@ pub struct RestoredWindow {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+/// User settings persisted in `settings.toml`.
 #[serde(default)]
 pub struct Settings {
     pub folders: Vec<PathBuf>,

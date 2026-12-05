@@ -10,6 +10,7 @@ use std::thread::JoinHandle;
 
 use crossbeam_channel::{Receiver, Sender};
 
+/// A library track as stored in the database and shown in lists.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Track {
     pub id: i64,

@@ -1,10 +1,15 @@
 [package]
 name = "opsm"
-version = "0.1.0"
+version = "0.1.0-beta"
 edition = "2024"
 rust-version = "1.92"
-description = "OPSM — Open Platform Sound Machine"
+description = "OPSM — Open Platform Sound Machine: музыкальный плеер с медиатекой, плейлистами, эквалайзером и умным шаффлом"
+authors = ["OPSM contributors"]
 license = "MIT"
+readme = "README.md"
+repository = "https://github.com/EgoriyPrivatBank/opsm"
+keywords = ["music", "audio-player", "gui", "iced", "playlist"]
+categories = ["multimedia::audio", "gui"]
 
 [dependencies]
 iced = { version = "0.14.0", features = ["tokio", "image", "svg"] }

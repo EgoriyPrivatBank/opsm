@@ -24,6 +24,7 @@ use crate::smart::weights;
 const STATE_INTERVAL: Duration = Duration::from_millis(100);
 const DEFAULT_CROSSFADE: Duration = Duration::from_secs(30);
 
+/// Commands accepted by the audio engine thread.
 #[derive(Debug, Clone)]
 pub enum Command {
     SetQueue {
@@ -74,6 +75,7 @@ pub enum Command {
     Shutdown,
 }
 
+/// Playback snapshot sent by the engine to the interface.
 #[derive(Debug, Clone)]
 pub struct PlaybackState {
     pub playing: bool,
@@ -108,6 +110,7 @@ pub enum Event {
     Error(String),
 }
 
+/// Handle to the background audio engine: command channel and event channel.
 pub struct Engine {
     commands: Sender<Command>,
     events: Receiver<Event>,

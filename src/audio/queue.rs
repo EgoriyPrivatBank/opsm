@@ -34,6 +34,7 @@ impl QueueTrack {
     }
 }
 
+/// Playback queue with history, repeat/shuffle mode and weighting.
 #[derive(Debug, Default, Clone)]
 pub struct Queue {
     tracks: Vec<QueueTrack>,

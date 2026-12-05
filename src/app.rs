@@ -52,6 +52,8 @@ fn menu_height(rows: usize) -> f32 {
     content.min(MENU_MAX_HEIGHT)
 }
 
+/// Starts the OPSM application and runs it until the window is closed or the
+/// process exits through the tray menu.
 pub fn run(external: Receiver<Vec<String>>, startup: Vec<String>) -> iced::Result {
     let external = Arc::new(Mutex::new(external));
 
@@ -70,6 +72,7 @@ pub fn run(external: Receiver<Vec<String>>, startup: Vec<String>) -> iced::Resul
     .run()
 }
 
+/// Tabs of the library screen: all tracks, albums, artists or genres.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     All,
@@ -78,6 +81,7 @@ pub enum Tab {
     Genres,
 }
 
+/// Screen currently shown in the main content area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     Library,
@@ -124,6 +128,8 @@ struct TrackMenu {
     anchor: iced::Point,
 }
 
+/// Application state: settings, library handle, playback state and the
+/// current screen.
 pub struct App {
     library: Option<Library>,
     engine: Option<Engine>,
@@ -234,6 +240,7 @@ enum CloseRequest {
     ToTray,
 }
 
+/// Every user and system action handled by the update function.
 #[derive(Debug, Clone)]
 pub enum Message {
     Opened(window::Id),
@@ -3416,6 +3423,7 @@ impl std::fmt::Display for PlaylistChoice {
     }
 }
 
+/// Which track list a row belongs to; decides how the context menu behaves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ListKind {
     Library,
